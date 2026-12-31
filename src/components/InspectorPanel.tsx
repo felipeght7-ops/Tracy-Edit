@@ -14,6 +14,7 @@ interface InspectorPanelProps {
   onUpdateClip: (clipId: string, updater: (c: TimelineClip) => TimelineClip) => void;
   onDeleteClip: (clipId: string) => void;
   onOpenBackgroundTab: () => void;
+  mobileSheetMode?: boolean;
 }
 
 function SliderRow({
@@ -57,10 +58,15 @@ export function InspectorPanel({
   onUpdateClip,
   onDeleteClip,
   onOpenBackgroundTab,
+  mobileSheetMode = false,
 }: InspectorPanelProps) {
+  const asideCls = mobileSheetMode
+    ? 'w-full h-full bg-[#15181F] flex flex-col overflow-hidden'
+    : 'w-[268px] xl:w-[290px] shrink-0 bg-[#15181F] border-l border-[#252A36] flex flex-col h-full overflow-hidden';
+
   if (!clip) {
     return (
-      <aside className="w-[268px] xl:w-[290px] shrink-0 bg-[#15181F] border-l border-[#252A36] flex flex-col">
+      <aside className={asideCls}>
         <div className="h-11 px-4 border-b border-[#252A36] flex items-center">
           <h2 className="text-[13px] font-semibold text-white">Propriedades</h2>
         </div>
@@ -79,7 +85,7 @@ export function InspectorPanel({
   const update = (fn: (c: TimelineClip) => TimelineClip) => onUpdateClip(clip.id, fn);
 
   return (
-    <aside className="w-[268px] xl:w-[290px] shrink-0 bg-[#15181F] border-l border-[#252A36] flex flex-col h-full overflow-hidden">
+    <aside className={asideCls}>
       <div className="h-11 px-4 border-b border-[#252A36] flex items-center justify-between shrink-0 gap-2">
         <div className="min-w-0">
           <h2 className="text-[12.5px] font-semibold text-white truncate">{clip.name}</h2>

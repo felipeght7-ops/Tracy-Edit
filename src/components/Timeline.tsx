@@ -51,8 +51,6 @@ interface TimelineProps {
   onClearDraggedAsset: () => void;
 }
 
-const TRACK_HEADER_W = 168;
-
 function isTrackCompatible(assetKind: TimelineClip['kind'], trackType: TrackType): boolean {
   if (assetKind === 'audio') return trackType === 'audio';
   if (assetKind === 'text') return trackType === 'text';
@@ -221,7 +219,7 @@ export function Timeline({
 
   return (
     <section
-      className="h-[268px] md:h-[296px] shrink-0 bg-[#101218] border-t border-[#252A36] flex flex-col select-none overflow-hidden"
+      className="h-[196px] sm:h-[236px] lg:h-[278px] shrink-0 bg-[#101218] border-t border-[#252A36] flex flex-col select-none overflow-hidden"
       onPointerMove={handleGlobalPointerMove}
       onPointerUp={handleGlobalPointerUp}
       onPointerCancel={handleGlobalPointerUp}
@@ -325,7 +323,7 @@ export function Timeline({
               value={zoomPxPerSec}
               onChange={(e) => onChangeZoom(Number(e.target.value))}
               aria-label="Zoom da timeline"
-              className="studio-slider w-20"
+              className="studio-slider hidden sm:block w-20"
             />
             <button
               onClick={() => onChangeZoom(Math.min(180, zoomPxPerSec * 1.25))}
@@ -340,10 +338,9 @@ export function Timeline({
 
       {/* Track Headers + Scrollable Track Lanes */}
       <div className="flex-1 min-h-0 flex overflow-hidden">
-        {/* Track Headers Column */}
+        {/* Track Headers Column (narrow on mobile for generous touch lanes) */}
         <div
-          style={{ width: TRACK_HEADER_W }}
-          className="shrink-0 bg-[#14171E] border-r border-[#252A36] flex flex-col overflow-hidden"
+          className="w-[92px] sm:w-[144px] lg:w-[168px] shrink-0 bg-[#14171E] border-r border-[#252A36] flex flex-col overflow-hidden"
         >
           {/* Spacer aligned with ruler */}
           <div className="h-6 shrink-0 border-b border-[#252A36] px-2.5 flex items-center text-[10px] font-medium text-[#64748B]">

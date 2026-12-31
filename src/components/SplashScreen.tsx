@@ -197,11 +197,11 @@ export function SplashScreen({ onFinish }: SplashScreenProps) {
       />
 
       <div className="relative flex flex-col items-center gap-6 max-w-sm w-full">
-        {/* Logo floating directly without square box */}
+        {/* Circular Tracy Edit logo */}
         <img
           src="/assets/aistudio/image_117abb79.png"
           alt="Tracy Edit — Edição de Vídeos"
-          className="relative w-64 h-64 sm:w-72 sm:h-72 object-contain mix-blend-lighten pointer-events-none"
+          className="relative w-52 h-52 sm:w-64 sm:h-64 rounded-full object-cover border-2 border-[#F5B942]/45 shadow-[0_18px_64px_rgba(245,185,66,0.28)] bg-black pointer-events-none"
           style={{
             transform: `scale(${0.92 + Math.min(1, progress / 55) * 0.08})`,
             transition: 'transform 600ms cubic-bezier(0.16, 1, 0.3, 1)',

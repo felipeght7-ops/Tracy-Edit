@@ -35,39 +35,39 @@ export function TopBar({
   onOpenImport,
 }: TopBarProps) {
   return (
-    <header className="h-12 shrink-0 bg-[#15181F] border-b border-[#252A36] px-4 flex items-center justify-between gap-6 z-30">
-      {/* Zone 1: Brand Logo + Wordmark + Editable Project Name */}
-      <div className="flex items-center gap-3 min-w-0">
+    <header className="h-12 shrink-0 bg-[#15181F] border-b border-[#252A36] px-2.5 sm:px-4 flex items-center justify-between gap-2 sm:gap-5 z-30">
+      {/* Zone 1: Round Brand Logo + Wordmark + Editable Project Name */}
+      <div className="flex items-center gap-2 sm:gap-3 min-w-0">
         <div className="flex items-center gap-2 shrink-0">
           <img
             src="/assets/aistudio/image_117abb79.png"
             alt="Tracy Edit"
-            className="w-9 h-9 object-contain mix-blend-lighten shrink-0"
+            className="w-8 h-8 rounded-full object-cover border border-[#F5B942]/60 bg-black shrink-0"
           />
-          <span className="font-[var(--font-display)] font-bold text-[15px] tracking-tight text-white whitespace-nowrap">
+          <span className="font-[var(--font-display)] font-bold text-[14px] sm:text-[15px] tracking-tight text-white whitespace-nowrap">
             Tracy <span className="text-[#F5B942]">Edit</span>
           </span>
         </div>
 
-        <span className="text-[#3B445A] select-none hidden sm:inline">/</span>
+        <span className="text-[#3B445A] select-none hidden md:inline">/</span>
 
         <input
           type="text"
           value={projectName}
           onChange={(e) => onRenameProject(e.target.value)}
           aria-label="Nome do projeto"
-          className="hidden sm:block bg-transparent hover:bg-[#1B1F28] focus:bg-[#1B1F28] border border-transparent focus:border-[#00C8B3]/60 rounded px-2 py-1 text-[13px] font-medium text-[#E2E8F0] outline-none w-44 md:w-52 truncate transition-colors"
+          className="hidden md:block bg-transparent hover:bg-[#1B1F28] focus:bg-[#1B1F28] border border-transparent focus:border-[#00C8B3]/60 rounded px-2 py-1 text-[13px] font-medium text-[#E2E8F0] outline-none w-44 lg:w-52 truncate transition-colors"
         />
         {savedLabel && (
-          <span className="hidden lg:inline text-[11px] text-[#94A3B8] whitespace-nowrap shrink-0">
+          <span className="hidden xl:inline text-[11px] text-[#94A3B8] whitespace-nowrap shrink-0">
             {savedLabel}
           </span>
         )}
       </div>
 
-      {/* Zone 2: Studio Controls (Aspect Ratio, Undo/Redo, Save) */}
-      <div className="hidden md:flex items-center gap-3 shrink-0">
-        <div className="flex items-center gap-0.5 p-0.5 bg-[#0E1014] border border-[#252A36] rounded-md">
+      {/* Zone 2: Studio Controls (Aspect Ratio, Undo/Redo, Import, Save) */}
+      <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
+        <div className="hidden md:flex items-center gap-0.5 p-0.5 bg-[#0E1014] border border-[#252A36] rounded-md">
           {ASPECT_OPTIONS.map((ar) => (
             <button
               key={ar}
@@ -84,9 +84,9 @@ export function TopBar({
           ))}
         </div>
 
-        <div className="h-4 w-px bg-[#252A36]" />
+        <div className="hidden md:block h-4 w-px bg-[#252A36]" />
 
-        <div className="flex items-center gap-1">
+        <div className="flex items-center gap-0.5">
           <button
             onClick={onUndo}
             disabled={!canUndo}
@@ -105,30 +105,30 @@ export function TopBar({
           </button>
         </div>
 
-        <div className="h-4 w-px bg-[#252A36]" />
+        <div className="hidden sm:block h-4 w-px bg-[#252A36]" />
 
         <button
           onClick={onOpenImport}
           title="Importar arquivos de mídia"
-          className="flex items-center gap-1.5 px-2.5 py-1.5 text-[12px] font-medium text-[#CBD5E1] hover:text-white hover:bg-[#232836] rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          className="hidden sm:flex items-center gap-1.5 px-2 py-1.5 text-[12px] font-medium text-[#CBD5E1] hover:text-white hover:bg-[#232836] rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
         >
           <FolderOpen className="w-3.5 h-3.5" />
-          <span>Importar</span>
+          <span className="hidden lg:inline">Importar</span>
         </button>
 
         <button
           onClick={onSaveProject}
           title="Salvar projeto no navegador"
-          className="flex items-center gap-1.5 px-2.5 py-1.5 text-[12px] font-medium text-[#CBD5E1] hover:text-white hover:bg-[#232836] rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          className="hidden sm:flex items-center gap-1.5 px-2 py-1.5 text-[12px] font-medium text-[#CBD5E1] hover:text-white hover:bg-[#232836] rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
         >
           <Save className="w-3.5 h-3.5" />
-          <span>Salvar</span>
+          <span className="hidden lg:inline">Salvar</span>
         </button>
 
         <button
           onClick={onResetProject}
-          title="Restaurar projeto de demonstração"
-          className="p-1.5 rounded text-[#64748B] hover:text-[#CBD5E1] hover:bg-[#232836] transition-colors cursor-pointer"
+          title="Novo projeto em branco"
+          className="hidden md:block p-1.5 rounded text-[#64748B] hover:text-[#CBD5E1] hover:bg-[#232836] transition-colors cursor-pointer"
         >
           <RotateCcw className="w-3.5 h-3.5" />
         </button>
@@ -138,7 +138,7 @@ export function TopBar({
       <div className="flex items-center gap-2 shrink-0">
         <button
           onClick={onOpenExport}
-          className="flex items-center gap-2 px-4 py-1.5 rounded-md bg-[#00C8B3] hover:bg-[#00E0C8] text-[#081314] font-semibold text-[12.5px] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          className="flex items-center gap-1.5 px-3 sm:px-4 py-1.5 rounded-md bg-[#00C8B3] hover:bg-[#00E0C8] text-[#081314] font-semibold text-[12px] sm:text-[12.5px] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
         >
           <Download className="w-3.5 h-3.5 stroke-[2.4]" />
           <span>Exportar</span>

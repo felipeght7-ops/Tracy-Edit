@@ -64,6 +64,7 @@ interface LeftLibraryPanelProps {
   onSelectClip: (clipId: string) => void;
   imageAssets: MediaAsset[];
   fileInputRef: React.RefObject<HTMLInputElement | null>;
+  mobileSheetMode?: boolean;
 }
 
 const RAIL_ITEMS: Array<{ id: LeftTabId; label: string; icon: React.ComponentType<{ className?: string }> }> = [
@@ -105,6 +106,7 @@ export function LeftLibraryPanel({
   onSelectClip,
   imageAssets,
   fileInputRef,
+  mobileSheetMode = false,
 }: LeftLibraryPanelProps) {
   const [mediaFilter, setMediaFilter] = useState<'all' | 'video' | 'image' | 'audio'>('all');
   const [audioCategory, setAudioCategory] = useState<'Todos' | 'Trilhas' | 'Efeitos Sonoros' | 'Ambiente'>('Todos');
@@ -174,35 +176,49 @@ export function LeftLibraryPanel({
     selectedClip && (selectedClip.kind === 'video' || selectedClip.kind === 'image');
 
   return (
-    <aside className="flex h-full shrink-0 bg-[#15181F] border-r border-[#252A36] select-none">
-      {/* Vertical Tool Rail */}
-      <nav
-        aria-label="Ferramentas do editor"
-        className="w-[68px] shrink-0 bg-[#101218] border-r border-[#252A36] flex flex-col items-center py-2 gap-1 overflow-y-auto"
-      >
-        {RAIL_ITEMS.map(({ id, label, icon: Icon }) => {
-          const active = activeTab === id;
-          return (
-            <button
-              key={id}
-              onClick={() => onSelectTab(id)}
-              className={`w-[58px] py-2 rounded-md flex flex-col items-center justify-center gap-1 transition-colors cursor-pointer ${
-                active
-                  ? 'bg-[#1D2430] text-[#00C8B3]'
-                  : 'text-[#8B95A8] hover:text-white hover:bg-[#181C25]'
-              }`}
-            >
-              <Icon className="w-4 h-4" />
-              <span className="text-[10px] font-medium leading-none whitespace-nowrap">
-                {label}
-              </span>
-            </button>
-          );
-        })}
-      </nav>
+    <aside
+      className={
+        mobileSheetMode
+          ? 'flex flex-col w-full h-full bg-[#15181F] select-none overflow-hidden'
+          : 'flex h-full shrink-0 bg-[#15181F] border-r border-[#252A36] select-none'
+      }
+    >
+      {/* Vertical Tool Rail (Desktop only) */}
+      {!mobileSheetMode && (
+        <nav
+          aria-label="Ferramentas do editor"
+          className="w-[68px] shrink-0 bg-[#101218] border-r border-[#252A36] flex flex-col items-center py-2 gap-1 overflow-y-auto"
+        >
+          {RAIL_ITEMS.map(({ id, label, icon: Icon }) => {
+            const active = activeTab === id;
+            return (
+              <button
+                key={id}
+                onClick={() => onSelectTab(id)}
+                className={`w-[58px] py-2 rounded-md flex flex-col items-center justify-center gap-1 transition-colors cursor-pointer ${
+                  active
+                    ? 'bg-[#1D2430] text-[#00C8B3]'
+                    : 'text-[#8B95A8] hover:text-white hover:bg-[#181C25]'
+                }`}
+              >
+                <Icon className="w-4 h-4" />
+                <span className="text-[10px] font-medium leading-none whitespace-nowrap">
+                  {label}
+                </span>
+              </button>
+            );
+          })}
+        </nav>
+      )}
 
       {/* Contextual Library Drawer */}
-      <div className="w-[290px] xl:w-[316px] shrink-0 flex flex-col h-full overflow-hidden">
+      <div
+        className={
+          mobileSheetMode
+            ? 'w-full flex-1 flex flex-col min-h-0 overflow-hidden'
+            : 'w-[290px] xl:w-[316px] shrink-0 flex flex-col h-full overflow-hidden'
+        }
+      >
         <input
           ref={fileInputRef}
           type="file"
@@ -332,8 +348,10 @@ export function LeftLibraryPanel({
                 ))}
               </div>
               {filteredAssets.length === 0 && (
-                <p className="text-[12px] text-[#64748B] text-center py-8">
-                  Nenhum arquivo nesta categoria.
+                <p className="text-[12px] text-[#64748B] text-center py-8 px-2 leading-relaxed">
+                  {mediaFilter === 'all'
+                    ? 'Nenhum arquivo ainda. Importe seus vídeos, imagens ou áudios acima para começar.'
+                    : 'Nenhum arquivo nesta categoria.'}
                 </p>
               )}
             </>

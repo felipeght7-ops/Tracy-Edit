@@ -198,6 +198,178 @@ async function startServer() {
     }
   });
 
+  // Natural-language video editing command interpreter (Tracy Assistant)
+  app.post("/api/assistant/command", async (req, res) => {
+    try {
+      if (!process.env.GEMINI_API_KEY) {
+        return res.status(503).json({
+          error: "Chave GEMINI_API_KEY não configurada no servidor.",
+        });
+      }
+
+      const body = req.body as {
+        message?: unknown;
+        context?: {
+          selectedClipName?: string | null;
+          selectedClipKind?: string | null;
+          aspectRatio?: string;
+          currentTime?: number;
+          totalDuration?: number;
+        };
+      };
+
+      const message = typeof body.message === "string" ? body.message.trim() : "";
+      if (!message) {
+        return res.status(400).json({ error: "Envie um comando para a Tracy." });
+      }
+      if (message.length > 600) {
+        return res.status(400).json({ error: "Comando muito longo." });
+      }
+
+      const ctx = body.context ?? {};
+
+      const interaction = await ai.interactions.create({
+        model: "gemini-helium",
+        system_instruction: `Você é Tracy, assistente feminina do app Tracy Edit. Converta o pedido em português em JSON de ações reais na timeline.
+Resposta "reply": curta, natural e pronta para voz (máx. 1 frase).
+
+Catálogo:
+- audioId: "aud-lofi-horizon" (lo-fi/calma), "aud-cinema-pulse" (cinema/épica), "aud-tech-drive" (eletrônica/animada), "aud-warm-acoustic" (violão/suave), "aud-sfx-whoosh", "aud-sfx-impact", "aud-sfx-pop", "aud-sfx-riser", "aud-amb-rain" (chuva), "aud-amb-typing" (teclado)
+- effectId: "none", "cinematic", "teal_orange", "vintage", "noir", "warm_gold", "nordic_cold", "vapor", "glitch", "chromatic", "film_grain", "blur_soft", "pixelate", "zoom_pulse"
+- transitionId: "none", "dissolve", "fade_black", "fade_white", "wipe_left", "wipe_right", "wipe_up", "slide_left", "zoom_in", "iris", "flash"
+- tabId: "media", "audio", "text", "captions", "effects", "transitions", "background"
+- aspectRatio: "16:9", "9:16", "1:1", "4:5"
+- actions:
+  - add_audio(audioId), add_text(text, color?, positionY?, fontSize?, animation?, bgOpacity?)
+  - apply_effect(effectId, intensity?), apply_transition(transitionId, side?, duration?)
+  - set_bg_removal(enabled, mode?: "chroma"|"smart", keyColor?, replaceMode?: "transparent"|"color"|"blur"|"image", replaceColor?)
+  - set_aspect_ratio(aspectRatio), split, delete_selected, duplicate_selected, play, pause, seek(timeSeconds), undo, redo, open_tab(tabId), open_export, generate_captions
+
+Regras:
+- "adicionar fundo verde"/"tela verde" => set_bg_removal(enabled:true, mode:"chroma", keyColor:"#00cc44", replaceMode:"color", replaceColor:"#00cc44").
+- "remover fundo verde" => set_bg_removal(enabled:true, mode:"chroma", keyColor:"#1ad14c", replaceMode:"transparent").
+- "adicione texto X" => add_text com text exato X.
+- Não há clipes de amostra; se pedir vídeo/imagem de demonstração, abra a aba "media" e peça para importar o arquivo.`,
+        input: `Clipe="${ctx.selectedClipName ?? "nenhum"}" (${ctx.selectedClipKind ?? "nenhum"}), formato=${ctx.aspectRatio ?? "16:9"}, cursor=${Number(ctx.currentTime ?? 0).toFixed(1)}s, total=${Number(ctx.totalDuration ?? 0).toFixed(1)}s. Pedido: "${message}"`,
+        generation_config: { thinking_level: "minimal" },
+        response_format: {
+          type: "text",
+          mime_type: "application/json",
+          schema: {
+            type: "object",
+            properties: {
+              reply: {
+                type: "string",
+                description: "Resposta curta e amigável da Tracy em português brasileiro para ser falada em voz feminina.",
+              },
+              actions: {
+                type: "array",
+                items: {
+                  type: "object",
+                  properties: {
+                    type: { type: "string" },
+                    audioId: { type: "string" },
+                    assetId: { type: "string" },
+                    text: { type: "string" },
+                    color: { type: "string" },
+                    positionY: { type: "number" },
+                    fontSize: { type: "number" },
+                    animation: { type: "string" },
+                    bgOpacity: { type: "number" },
+                    effectId: { type: "string" },
+                    intensity: { type: "number" },
+                    transitionId: { type: "string" },
+                    side: { type: "string" },
+                    duration: { type: "number" },
+                    enabled: { type: "boolean" },
+                    mode: { type: "string" },
+                    keyColor: { type: "string" },
+                    replaceMode: { type: "string" },
+                    replaceColor: { type: "string" },
+                    aspectRatio: { type: "string" },
+                    timeSeconds: { type: "number" },
+                    tabId: { type: "string" },
+                  },
+                  required: ["type"],
+                },
+              },
+            },
+            required: ["reply", "actions"],
+          },
+        },
+        store: false,
+      });
+
+      const parsed = JSON.parse((interaction.output_text ?? "{}").trim()) as {
+        reply?: string;
+        actions?: Array<Record<string, unknown>>;
+      };
+
+      return res.json({
+        reply: typeof parsed.reply === "string" && parsed.reply.trim()
+          ? parsed.reply.trim()
+          : "Feito! Já apliquei no seu vídeo.",
+        actions: Array.isArray(parsed.actions) ? parsed.actions : [],
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Erro ao interpretar comando.";
+      console.error("[/api/assistant/command]", msg);
+      return res.status(502).json({ error: `Não consegui entender o comando: ${msg}` });
+    }
+  });
+
+  // Female Portuguese voice synthesis via Gemini 3.8 Flash Lite TTS (v1beta)
+  app.post("/api/assistant/speak", async (req, res) => {
+    try {
+      if (!process.env.GEMINI_API_KEY) {
+        return res.status(503).json({ error: "Chave GEMINI_API_KEY não configurada." });
+      }
+      const body = req.body as { text?: unknown };
+      const text = typeof body.text === "string" ? body.text.trim() : "";
+      if (!text) {
+        return res.status(400).json({ error: "Texto vazio." });
+      }
+      const clipped = text.slice(0, 360);
+
+      const tts = await audioAi.interactions.create({
+        model: "gemini-3.8-flash-lite-tts",
+        input: [
+          {
+            type: "text",
+            text: clipped,
+            annotations: [
+              {
+                type: "speech_metadata",
+                style: "Voz feminina jovem, amigável, clara e natural em português brasileiro",
+              },
+            ],
+          },
+        ],
+        response_format: { type: "audio" },
+        generation_config: {
+          speech_config: [
+            {
+              language: "pt-BR",
+              voice: "Kore",
+            },
+          ],
+        },
+        store: false,
+      });
+
+      const audioData = tts.output_audio?.data;
+      if (!audioData) {
+        return res.status(502).json({ error: "Áudio não retornado." });
+      }
+      return res.json({ audioBase64: audioData, mimeType: "audio/wav" });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Erro ao sintetizar voz.";
+      console.error("[/api/assistant/speak]", msg);
+      return res.status(502).json({ error: msg });
+    }
+  });
+
+
   if (isProduction) {
     const distDir = path.resolve(__dirname, "dist");
     if (fs.existsSync(distDir)) {

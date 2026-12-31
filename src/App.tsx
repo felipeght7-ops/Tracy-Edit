@@ -1,4 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Captions,
+  Eraser,
+  Film,
+  Layers,
+  Music,
+  RectangleHorizontal,
+  Save,
+  SlidersHorizontal,
+  Sparkles,
+  Type,
+  Upload,
+  X,
+} from 'lucide-react';
 import { ExportModal } from './components/ExportModal';
 import { InspectorPanel } from './components/InspectorPanel';
 import { LeftLibraryPanel } from './components/LeftLibraryPanel';
@@ -6,6 +20,7 @@ import { PreviewViewport } from './components/PreviewViewport';
 import { SplashScreen } from './components/SplashScreen';
 import { Timeline } from './components/Timeline';
 import { TopBar } from './components/TopBar';
+import { TracyAssistant, type TracyAction } from './components/TracyAssistant';
 import { MultiTrackAudioEngine } from './lib/audioMixer';
 import {
   BUILTIN_AUDIO_LIBRARY,
@@ -35,8 +50,7 @@ import {
   type TransitionId,
 } from './types/editor';
 
-const STORAGE_KEY = 'tracy_edit_project_v1';
-const LEGACY_STORAGE_KEY = 'cortelivre_project_v1';
+const STORAGE_KEY = 'tracy_edit_project_v2';
 
 function uid(prefix = 'id'): string {
   return `${prefix}-${Math.random().toString(36).slice(2, 9)}-${Date.now().toString(36).slice(-4)}`;
@@ -44,8 +58,7 @@ function uid(prefix = 'id'): string {
 
 function loadInitialProject(): EditorProject {
   try {
-    const raw =
-      localStorage.getItem(STORAGE_KEY) || localStorage.getItem(LEGACY_STORAGE_KEY);
+    const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as EditorProject;
       if (parsed && Array.isArray(parsed.tracks) && Array.isArray(parsed.clips)) {
@@ -107,15 +120,11 @@ export default function App() {
   const [project, setProject] = useState<EditorProject>(loadInitialProject);
   const [past, setPast] = useState<EditorProject[]>([]);
   const [future, setFuture] = useState<EditorProject[]>([]);
-  const [assets, setAssets] = useState<Record<string, MediaAsset>>(() => {
-    const init: Record<string, MediaAsset> = {};
-    for (const a of BUILTIN_MEDIA_ASSETS) init[a.id] = a;
-    return init;
-  });
+  const [assets, setAssets] = useState<Record<string, MediaAsset>>({});
 
   const [activeTab, setActiveTab] = useState<LeftTabId>('media');
-  const [selectedClipId, setSelectedClipId] = useState<string | null>('clip-ov-1');
-  const [currentTime, setCurrentTime] = useState(1.2);
+  const [selectedClipId, setSelectedClipId] = useState<string | null>(null);
+  const [currentTime, setCurrentTime] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
   const [zoomPxPerSec, setZoomPxPerSec] = useState(64);
   const [snapEnabled, setSnapEnabled] = useState(true);
@@ -129,6 +138,7 @@ export default function App() {
   const [transcriptionError, setTranscriptionError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [showSplash, setShowSplash] = useState(true);
+  const [mobileSheet, setMobileSheet] = useState<LeftTabId | 'inspector' | null>(null);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const compositorRef = useRef<WebGLVideoCompositor | null>(null);
@@ -425,12 +435,15 @@ export default function App() {
   }, [showToast]);
 
   const handleResetProject = useCallback(() => {
-    const starter = createStarterProject();
-    pushHistory(starter);
-    setSelectedClipId('clip-ov-1');
-    setCurrentTime(1.2);
+    const empty = createStarterProject();
+    pushHistory(empty);
+    setAssets({});
+    mediaElementsRef.current.clear();
+    setSelectedClipId(null);
+    setCurrentTime(0);
+    setIsPlaying(false);
     localStorage.removeItem(STORAGE_KEY);
-    showToast('Projeto de demonstração restaurado.');
+    showToast('Projeto zerado.');
   }, [pushHistory, showToast]);
 
   // Import media files
@@ -916,6 +929,393 @@ export default function App() {
     showToast('Arquivo .SRT baixado.');
   }, [showToast]);
 
+  // Execute real video editor actions returned by Assistente Tracy (race-free batching)
+  const handleExecuteTracyActions = useCallback(
+    async (actions: TracyAction[]): Promise<string[]> => {
+      const done: string[] = [];
+      let workingProject: EditorProject = projectRef.current;
+      let dirty = false;
+      let workingSelectedId: string | null = selectedClipId;
+      let lastVisualClipId: string | null = null;
+      const isMobile = typeof window !== 'undefined' && window.innerWidth < 1024;
+
+      const findTargetVisualClip = () => {
+        const t = playheadRef.current;
+        if (lastVisualClipId) {
+          const added = workingProject.clips.find(
+            (c) => c.id === lastVisualClipId && (c.kind === 'video' || c.kind === 'image')
+          );
+          if (added) return added;
+        }
+        const sel = workingSelectedId
+          ? workingProject.clips.find(
+              (c) =>
+                c.id === workingSelectedId &&
+                (c.kind === 'video' || c.kind === 'image')
+            )
+          : undefined;
+        if (sel) return sel;
+        return (
+          workingProject.clips.find(
+            (c) =>
+              (c.kind === 'video' || c.kind === 'image') &&
+              t >= c.start &&
+              t <= c.start + c.duration
+          ) || workingProject.clips.find((c) => c.kind === 'video' || c.kind === 'image')
+        );
+      };
+
+      const appendAssetClip = (asset: MediaAsset, trackType: TrackType, startAtPlayhead: boolean): TimelineClip | null => {
+        setAssets((prev) => (prev[asset.id] ? prev : { ...prev, [asset.id]: asset }));
+        let track = workingProject.tracks.find((tr) => tr.type === trackType);
+        if (!track && asset.kind !== 'audio') {
+          track = workingProject.tracks.find((tr) => tr.type === 'overlay');
+        }
+        if (!track) return null;
+
+        const existing = workingProject.clips.filter((c) => c.trackId === track!.id);
+        const endOfTrack = existing.reduce((m, c) => Math.max(m, c.start + c.duration), 0);
+        const newClip: TimelineClip = {
+          id: uid('clip'),
+          trackId: track.id,
+          assetId: asset.id,
+          kind: asset.kind,
+          name: asset.name,
+          start: Math.max(0, startAtPlayhead ? playheadRef.current : endOfTrack),
+          duration: Math.max(0.5, asset.duration),
+          sourceStart: 0,
+          sourceDuration: asset.kind === 'image' ? 60 : Math.max(0.5, asset.duration),
+          speed: 1,
+          transform: createDefaultTransform(),
+          color: createDefaultColor(),
+          effect: 'none',
+          effectIntensity: 0.75,
+          bgRemoval: createDefaultBgRemoval(),
+          audio: createDefaultAudio(),
+          transitionIn: { type: 'none', duration: 0.5 },
+          transitionOut: { type: 'none', duration: 0.5 },
+          kenBurns: asset.kind === 'image',
+        };
+        workingProject = {
+          ...workingProject,
+          clips: [...workingProject.clips, newClip],
+        };
+        dirty = true;
+        workingSelectedId = newClip.id;
+        if (newClip.kind === 'video' || newClip.kind === 'image') {
+          lastVisualClipId = newClip.id;
+        }
+        return newClip;
+      };
+
+      const flushPendingProject = () => {
+        if (dirty) {
+          pushHistory(workingProject);
+          projectRef.current = workingProject;
+          dirty = false;
+        }
+      };
+
+      for (const act of actions) {
+        switch (act.type) {
+          case 'add_audio': {
+            const trackMeta =
+              BUILTIN_AUDIO_LIBRARY.find((a) => a.id === act.audioId) ||
+              BUILTIN_AUDIO_LIBRARY[0];
+            if (trackMeta) {
+              const asset = await audioAssetFromBuiltin(trackMeta);
+              if (appendAssetClip(asset, 'audio', true)) {
+                done.push(`Áudio "${trackMeta.name}"`);
+              }
+            }
+            break;
+          }
+          case 'add_sample_clip': {
+            const sample = BUILTIN_MEDIA_ASSETS.find((m) => m.id === act.assetId);
+            if (sample && appendAssetClip(sample, 'video', false)) {
+              done.push(`Clipe "${sample.name}"`);
+            }
+            break;
+          }
+          case 'add_text': {
+            const textTrack = workingProject.tracks.find((tr) => tr.type === 'text');
+            const label = (act.text || 'Novo Texto').trim();
+            if (textTrack) {
+              const newClip: TimelineClip = {
+                id: uid('txt'),
+                trackId: textTrack.id,
+                kind: 'text',
+                name: label.slice(0, 22),
+                start: playheadRef.current,
+                duration: Math.max(1.5, Number(act.duration) || 3.5),
+                sourceStart: 0,
+                sourceDuration: 30,
+                speed: 1,
+                transform: {
+                  ...createDefaultTransform(),
+                  y: typeof act.positionY === 'number' ? Math.max(-0.85, Math.min(0.85, act.positionY)) : 0,
+                },
+                color: createDefaultColor(),
+                effect: 'none',
+                effectIntensity: 1,
+                bgRemoval: createDefaultBgRemoval(),
+                audio: createDefaultAudio(),
+                transitionIn: { type: 'none', duration: 0 },
+                transitionOut: { type: 'none', duration: 0 },
+                textStyle: {
+                  ...createDefaultTextStyle(label),
+                  color: act.color || '#FFFFFF',
+                  fontSize: typeof act.fontSize === 'number' ? Math.max(24, Math.min(130, act.fontSize)) : 62,
+                  bgOpacity: typeof act.bgOpacity === 'number' ? Math.max(0, Math.min(1, act.bgOpacity)) : 0.45,
+                  animation:
+                    act.animation === 'none' ||
+                    act.animation === 'fade' ||
+                    act.animation === 'pop' ||
+                    act.animation === 'slide_up' ||
+                    act.animation === 'typewriter'
+                      ? act.animation
+                      : 'pop',
+                },
+              };
+              workingProject = {
+                ...workingProject,
+                clips: [...workingProject.clips, newClip],
+              };
+              dirty = true;
+              workingSelectedId = newClip.id;
+              done.push(`Texto "${label}"`);
+            }
+            break;
+          }
+          case 'apply_effect': {
+            const target = findTargetVisualClip();
+            if (target && act.effectId) {
+              const ef = act.effectId as EffectPresetId;
+              workingProject = {
+                ...workingProject,
+                clips: workingProject.clips.map((c) =>
+                  c.id === target.id
+                    ? {
+                        ...c,
+                        effect: ef,
+                        effectIntensity:
+                          typeof act.intensity === 'number'
+                            ? Math.max(0.1, Math.min(1, act.intensity))
+                            : 0.78,
+                      }
+                    : c
+                ),
+              };
+              dirty = true;
+              workingSelectedId = target.id;
+              done.push(`Efeito ${ef}`);
+            }
+            break;
+          }
+          case 'apply_transition': {
+            const target = findTargetVisualClip();
+            if (target && act.transitionId) {
+              const tr = act.transitionId as TransitionId;
+              const side = act.side === 'out' ? 'out' : 'in';
+              const dur = typeof act.duration === 'number' ? Math.max(0.15, Math.min(2, act.duration)) : 0.55;
+              workingProject = {
+                ...workingProject,
+                clips: workingProject.clips.map((c) =>
+                  c.id === target.id
+                    ? side === 'out'
+                      ? { ...c, transitionOut: { type: tr, duration: dur } }
+                      : { ...c, transitionIn: { type: tr, duration: dur } }
+                    : c
+                ),
+              };
+              dirty = true;
+              workingSelectedId = target.id;
+              done.push(`Transição ${tr}`);
+            }
+            break;
+          }
+          case 'set_bg_removal': {
+            const target = findTargetVisualClip();
+            if (target) {
+              const enabled = act.enabled !== false;
+              const mode = act.mode === 'smart' ? 'smart' : 'chroma';
+              if (mode === 'smart') handleEnsureSegmenter();
+              workingProject = {
+                ...workingProject,
+                clips: workingProject.clips.map((c) =>
+                  c.id === target.id
+                    ? {
+                        ...c,
+                        bgRemoval: {
+                          ...c.bgRemoval,
+                          enabled,
+                          mode,
+                          keyColor: act.keyColor || c.bgRemoval.keyColor || '#00cc44',
+                          replaceMode: act.replaceMode || c.bgRemoval.replaceMode,
+                          replaceColor: act.replaceColor || c.bgRemoval.replaceColor || '#00cc44',
+                        },
+                      }
+                    : c
+                ),
+              };
+              dirty = true;
+              workingSelectedId = target.id;
+              setActiveTab('background');
+              done.push(enabled ? 'Fundo ajustado' : 'Remoção de fundo desativada');
+            }
+            break;
+          }
+          case 'set_aspect_ratio': {
+            if (
+              act.aspectRatio === '16:9' ||
+              act.aspectRatio === '9:16' ||
+              act.aspectRatio === '1:1' ||
+              act.aspectRatio === '4:5'
+            ) {
+              workingProject = { ...workingProject, aspectRatio: act.aspectRatio };
+              dirty = true;
+              done.push(`Formato ${act.aspectRatio}`);
+            }
+            break;
+          }
+          case 'split': {
+            const t = playheadRef.current;
+            const target =
+              (workingSelectedId &&
+                workingProject.clips.find(
+                  (c) => c.id === workingSelectedId && t > c.start + 0.15 && t < c.start + c.duration - 0.15
+                )) ||
+              workingProject.clips.find((c) => t > c.start + 0.15 && t < c.start + c.duration - 0.15);
+            if (target) {
+              const leftDur = t - target.start;
+              const rightDur = target.duration - leftDur;
+              const leftClip: TimelineClip = { ...target, duration: leftDur };
+              const rightClip: TimelineClip = {
+                ...target,
+                id: uid(target.kind),
+                start: t,
+                duration: rightDur,
+                sourceStart: target.sourceStart + leftDur * target.speed,
+                transitionIn: { type: 'none', duration: 0 },
+              };
+              workingProject = {
+                ...workingProject,
+                clips: workingProject.clips.flatMap((c) => (c.id === target.id ? [leftClip, rightClip] : [c])),
+              };
+              dirty = true;
+              workingSelectedId = rightClip.id;
+              done.push('Clipe dividido');
+            } else {
+              showToast('Posicione a agulha sobre um clipe para dividir.');
+            }
+            break;
+          }
+          case 'delete_selected':
+            if (workingSelectedId) {
+              const toDel = workingSelectedId;
+              workingProject = {
+                ...workingProject,
+                clips: workingProject.clips.filter((c) => c.id !== toDel),
+              };
+              dirty = true;
+              workingSelectedId = null;
+              done.push('Clipe removido');
+            }
+            break;
+          case 'duplicate_selected':
+            if (workingSelectedId) {
+              const orig = workingProject.clips.find((c) => c.id === workingSelectedId);
+              if (orig) {
+                const copy: TimelineClip = {
+                  ...orig,
+                  id: uid(orig.kind),
+                  start: orig.start + orig.duration + 0.1,
+                };
+                workingProject = { ...workingProject, clips: [...workingProject.clips, copy] };
+                dirty = true;
+                workingSelectedId = copy.id;
+                done.push('Clipe duplicado');
+              }
+            }
+            break;
+          case 'play':
+            flushPendingProject();
+            setIsPlaying(true);
+            done.push('Reproduzindo');
+            break;
+          case 'pause':
+            setIsPlaying(false);
+            done.push('Pausado');
+            break;
+          case 'seek':
+            if (typeof act.timeSeconds === 'number') {
+              handleSeek(act.timeSeconds);
+              done.push(`Cursor em ${act.timeSeconds.toFixed(1)}s`);
+            }
+            break;
+          case 'undo':
+            flushPendingProject();
+            handleUndo();
+            workingProject = projectRef.current;
+            done.push('Desfeito');
+            break;
+          case 'redo':
+            flushPendingProject();
+            handleRedo();
+            workingProject = projectRef.current;
+            done.push('Refeito');
+            break;
+          case 'open_tab':
+            if (
+              act.tabId === 'media' ||
+              act.tabId === 'audio' ||
+              act.tabId === 'text' ||
+              act.tabId === 'captions' ||
+              act.tabId === 'effects' ||
+              act.tabId === 'transitions' ||
+              act.tabId === 'background'
+            ) {
+              setActiveTab(act.tabId);
+              if (isMobile) setMobileSheet(act.tabId);
+              done.push(`Aba ${act.tabId}`);
+            }
+            break;
+          case 'open_export':
+            setIsPlaying(false);
+            setExportOpen(true);
+            done.push('Exportação aberta');
+            break;
+          case 'generate_captions':
+            flushPendingProject();
+            setActiveTab('captions');
+            if (isMobile) setMobileSheet('captions');
+            void handleGenerateAutoCaptions('pt-BR');
+            done.push('Legendas automáticas iniciadas');
+            break;
+        }
+      }
+
+      if (dirty) {
+        pushHistory(workingProject);
+        projectRef.current = workingProject;
+      }
+      if (workingSelectedId !== selectedClipId) {
+        setSelectedClipId(workingSelectedId);
+      }
+      return done;
+    },
+    [
+      selectedClipId,
+      pushHistory,
+      handleEnsureSegmenter,
+      handleSeek,
+      handleUndo,
+      handleRedo,
+      handleGenerateAutoCaptions,
+      showToast,
+    ]
+  );
+
   // Global keyboard shortcuts
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -993,59 +1393,61 @@ export default function App() {
       />
 
       {/* Main Studio Workspace */}
-      <main className="flex-1 min-h-0 flex overflow-hidden">
-        <LeftLibraryPanel
-          activeTab={activeTab}
-          onSelectTab={setActiveTab}
-          assets={assetList}
-          onImportFiles={(f) => void handleImportFiles(f)}
-          onAddAssetToTimeline={handleAddAssetToTimeline}
-          onDragAssetStart={setDraggedAsset}
-          onAddTextPreset={handleAddTextPreset}
-          selectedClip={selectedClip}
-          onApplyEffect={(effect: EffectPresetId) => {
-            if (!selectedClipId) return;
-            updateClipLive(selectedClipId, (c) => ({ ...c, effect }));
-          }}
-          onSetEffectIntensity={(val) => {
-            if (!selectedClipId) return;
-            updateClipLive(selectedClipId, (c) => ({ ...c, effectIntensity: val }));
-          }}
-          onApplyTransition={(side, type: TransitionId, duration) => {
-            if (!selectedClipId) return;
-            updateClipLive(selectedClipId, (c) =>
-              side === 'in'
-                ? { ...c, transitionIn: { type, duration } }
-                : { ...c, transitionOut: { type, duration } }
-            );
-          }}
-          onUpdateBgRemoval={(patch) => {
-            if (!selectedClipId) return;
-            updateClipLive(selectedClipId, (c) => ({
-              ...c,
-              bgRemoval: { ...c.bgRemoval, ...patch },
-            }));
-          }}
-          bgSegmenterState={bgSegmenterState}
-          onEnsureSegmenter={handleEnsureSegmenter}
-          captionClips={captionClips}
-          onGenerateAutoCaptions={handleGenerateAutoCaptions}
-          isTranscribing={isTranscribing}
-          transcriptionError={transcriptionError}
-          onImportSrt={(file) => void handleImportSrt(file)}
-          onExportSrt={handleExportSrt}
-          onUpdateClipText={(id, text) =>
-            updateClipLive(id, (c) => ({
-              ...c,
-              textStyle: c.textStyle ? { ...c.textStyle, text } : c.textStyle,
-            }))
-          }
-          onDeleteClip={handleDeleteClip}
-          onSeek={handleSeek}
-          onSelectClip={setSelectedClipId}
-          imageAssets={imageAssets}
-          fileInputRef={fileInputRef}
-        />
+      <main className="flex-1 min-h-0 flex overflow-hidden relative">
+        <div className="hidden lg:flex h-full shrink-0">
+          <LeftLibraryPanel
+            activeTab={activeTab}
+            onSelectTab={setActiveTab}
+            assets={assetList}
+            onImportFiles={(f) => void handleImportFiles(f)}
+            onAddAssetToTimeline={handleAddAssetToTimeline}
+            onDragAssetStart={setDraggedAsset}
+            onAddTextPreset={handleAddTextPreset}
+            selectedClip={selectedClip}
+            onApplyEffect={(effect: EffectPresetId) => {
+              if (!selectedClipId) return;
+              updateClipLive(selectedClipId, (c) => ({ ...c, effect }));
+            }}
+            onSetEffectIntensity={(val) => {
+              if (!selectedClipId) return;
+              updateClipLive(selectedClipId, (c) => ({ ...c, effectIntensity: val }));
+            }}
+            onApplyTransition={(side, type: TransitionId, duration) => {
+              if (!selectedClipId) return;
+              updateClipLive(selectedClipId, (c) =>
+                side === 'in'
+                  ? { ...c, transitionIn: { type, duration } }
+                  : { ...c, transitionOut: { type, duration } }
+              );
+            }}
+            onUpdateBgRemoval={(patch) => {
+              if (!selectedClipId) return;
+              updateClipLive(selectedClipId, (c) => ({
+                ...c,
+                bgRemoval: { ...c.bgRemoval, ...patch },
+              }));
+            }}
+            bgSegmenterState={bgSegmenterState}
+            onEnsureSegmenter={handleEnsureSegmenter}
+            captionClips={captionClips}
+            onGenerateAutoCaptions={handleGenerateAutoCaptions}
+            isTranscribing={isTranscribing}
+            transcriptionError={transcriptionError}
+            onImportSrt={(file) => void handleImportSrt(file)}
+            onExportSrt={handleExportSrt}
+            onUpdateClipText={(id, text) =>
+              updateClipLive(id, (c) => ({
+                ...c,
+                textStyle: c.textStyle ? { ...c.textStyle, text } : c.textStyle,
+              }))
+            }
+            onDeleteClip={handleDeleteClip}
+            onSeek={handleSeek}
+            onSelectClip={setSelectedClipId}
+            imageAssets={imageAssets}
+            fileInputRef={fileInputRef}
+          />
+        </div>
 
         <PreviewViewport
           canvasRef={canvasRef}
@@ -1073,12 +1475,14 @@ export default function App() {
           onToggleCheckerboard={() => setShowCheckerboard((v) => !v)}
         />
 
-        <InspectorPanel
-          clip={selectedClip}
-          onUpdateClip={updateClipLive}
-          onDeleteClip={handleDeleteClip}
-          onOpenBackgroundTab={() => setActiveTab('background')}
-        />
+        <div className="hidden lg:flex h-full shrink-0">
+          <InspectorPanel
+            clip={selectedClip}
+            onUpdateClip={updateClipLive}
+            onDeleteClip={handleDeleteClip}
+            onOpenBackgroundTab={() => setActiveTab('background')}
+          />
+        </div>
       </main>
 
       <Timeline
@@ -1121,11 +1525,202 @@ export default function App() {
         hasCaptions={captionClips.length > 0}
       />
 
-      {/* Non-blocking subtle studio toast */}
+      {/* Mobile Bottom Sheet Drawer with ALL desktop tools */}
+      {mobileSheet && (
+        <div className="lg:hidden fixed inset-x-0 bottom-[56px] z-30 h-[56vh] max-h-[460px] bg-[#15181F] border-t border-[#2D3444] rounded-t-2xl shadow-[0_-18px_48px_rgba(0,0,0,0.7)] flex flex-col overflow-hidden">
+          <div className="h-10 px-3.5 border-b border-[#252A36] bg-[#101218] flex items-center justify-between shrink-0">
+            <div className="flex items-center gap-2 min-w-0">
+              <div className="w-7 h-1 rounded-full bg-[#334155] shrink-0" />
+              <span className="text-[12px] font-semibold text-white truncate">
+                {mobileSheet === 'media'
+                  ? 'Mídia'
+                  : mobileSheet === 'audio'
+                    ? 'Áudio e Trilhas'
+                    : mobileSheet === 'text'
+                      ? 'Texto e Títulos'
+                      : mobileSheet === 'captions'
+                        ? 'Legendas Automáticas'
+                        : mobileSheet === 'effects'
+                          ? 'Efeitos Visuais'
+                          : mobileSheet === 'transitions'
+                            ? 'Transições'
+                            : mobileSheet === 'background'
+                              ? 'Remover Fundo'
+                              : 'Ajustes do Clipe'}
+              </span>
+            </div>
+            <button
+              onClick={() => setMobileSheet(null)}
+              aria-label="Fechar painel"
+              className="px-2 py-1 rounded text-[11px] font-medium text-[#94A3B8] hover:text-white hover:bg-[#232836] inline-flex items-center gap-1 cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+              Fechar
+            </button>
+          </div>
+          <div className="flex-1 min-h-0 flex overflow-hidden">
+            {mobileSheet === 'inspector' ? (
+              <InspectorPanel
+                mobileSheetMode
+                clip={selectedClip}
+                onUpdateClip={updateClipLive}
+                onDeleteClip={handleDeleteClip}
+                onOpenBackgroundTab={() => {
+                  setActiveTab('background');
+                  setMobileSheet('background');
+                }}
+              />
+            ) : (
+              <LeftLibraryPanel
+                mobileSheetMode
+                activeTab={mobileSheet}
+                onSelectTab={(tab) => {
+                  setActiveTab(tab);
+                  setMobileSheet(tab);
+                }}
+                assets={assetList}
+                onImportFiles={(f) => void handleImportFiles(f)}
+                onAddAssetToTimeline={handleAddAssetToTimeline}
+                onDragAssetStart={setDraggedAsset}
+                onAddTextPreset={handleAddTextPreset}
+                selectedClip={selectedClip}
+                onApplyEffect={(effect: EffectPresetId) => {
+                  if (!selectedClipId) return;
+                  updateClipLive(selectedClipId, (c) => ({ ...c, effect }));
+                }}
+                onSetEffectIntensity={(val) => {
+                  if (!selectedClipId) return;
+                  updateClipLive(selectedClipId, (c) => ({ ...c, effectIntensity: val }));
+                }}
+                onApplyTransition={(side, type: TransitionId, duration) => {
+                  if (!selectedClipId) return;
+                  updateClipLive(selectedClipId, (c) =>
+                    side === 'in'
+                      ? { ...c, transitionIn: { type, duration } }
+                      : { ...c, transitionOut: { type, duration } }
+                  );
+                }}
+                onUpdateBgRemoval={(patch) => {
+                  if (!selectedClipId) return;
+                  updateClipLive(selectedClipId, (c) => ({
+                    ...c,
+                    bgRemoval: { ...c.bgRemoval, ...patch },
+                  }));
+                }}
+                bgSegmenterState={bgSegmenterState}
+                onEnsureSegmenter={handleEnsureSegmenter}
+                captionClips={captionClips}
+                onGenerateAutoCaptions={handleGenerateAutoCaptions}
+                isTranscribing={isTranscribing}
+                transcriptionError={transcriptionError}
+                onImportSrt={(file) => void handleImportSrt(file)}
+                onExportSrt={handleExportSrt}
+                onUpdateClipText={(id, text) =>
+                  updateClipLive(id, (c) => ({
+                    ...c,
+                    textStyle: c.textStyle ? { ...c.textStyle, text } : c.textStyle,
+                  }))
+                }
+                onDeleteClip={handleDeleteClip}
+                onSeek={handleSeek}
+                onSelectClip={setSelectedClipId}
+                imageAssets={imageAssets}
+                fileInputRef={fileInputRef}
+              />
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Simple Mobile Bottom Dock (CapCut-style, all features one tap away) */}
+      <nav
+        aria-label="Ferramentas do editor"
+        className="lg:hidden h-[56px] shrink-0 bg-[#101218] border-t border-[#252A36] flex items-center gap-0.5 px-1.5 overflow-x-auto z-40"
+      >
+        {(
+          [
+            { id: 'media', label: 'Mídia', icon: Film },
+            { id: 'audio', label: 'Áudio', icon: Music },
+            { id: 'text', label: 'Texto', icon: Type },
+            { id: 'captions', label: 'Legendas', icon: Captions },
+            { id: 'effects', label: 'Efeitos', icon: Sparkles },
+            { id: 'transitions', label: 'Transições', icon: Layers },
+            { id: 'background', label: 'Fundo', icon: Eraser },
+            { id: 'inspector', label: 'Ajustes', icon: SlidersHorizontal },
+          ] as Array<{ id: LeftTabId | 'inspector'; label: string; icon: typeof Film }>
+        ).map((item) => {
+          const Icon = item.icon;
+          const active = mobileSheet === item.id;
+          return (
+            <button
+              key={item.id}
+              onClick={() => {
+                if (item.id !== 'inspector') setActiveTab(item.id);
+                setMobileSheet((prev) => (prev === item.id ? null : item.id));
+              }}
+              className={`min-w-[58px] h-11 rounded-lg flex flex-col items-center justify-center gap-0.5 shrink-0 px-1.5 transition-colors cursor-pointer ${
+                active
+                  ? 'bg-[#00C8B3]/15 text-[#00C8B3]'
+                  : 'text-[#94A3B8] hover:text-white active:bg-[#1B202C]'
+              }`}
+            >
+              <Icon className="w-4 h-4" />
+              <span className="text-[10px] font-medium leading-none">{item.label}</span>
+            </button>
+          );
+        })}
+
+        <div className="w-px h-7 bg-[#252A36] mx-1 shrink-0" />
+
+        <button
+          onClick={() => fileInputRef.current?.click()}
+          className="min-w-[56px] h-11 rounded-lg flex flex-col items-center justify-center gap-0.5 shrink-0 px-1.5 text-[#94A3B8] hover:text-white active:bg-[#1B202C] cursor-pointer"
+        >
+          <Upload className="w-4 h-4" />
+          <span className="text-[10px] font-medium leading-none">Importar</span>
+        </button>
+
+        <button
+          onClick={() => {
+            const order: AspectRatioId[] = ['16:9', '9:16', '1:1', '4:5'];
+            const next = order[(order.indexOf(project.aspectRatio) + 1) % order.length];
+            pushHistory({ ...projectRef.current, aspectRatio: next });
+            showToast(`Formato: ${next}`);
+          }}
+          className="min-w-[54px] h-11 rounded-lg flex flex-col items-center justify-center gap-0.5 shrink-0 px-1.5 text-[#94A3B8] hover:text-white active:bg-[#1B202C] cursor-pointer"
+        >
+          <RectangleHorizontal className="w-4 h-4" />
+          <span className="text-[10px] font-medium leading-none">{project.aspectRatio}</span>
+        </button>
+
+        <button
+          onClick={handleSaveProject}
+          className="min-w-[54px] h-11 rounded-lg flex flex-col items-center justify-center gap-0.5 shrink-0 px-1.5 text-[#94A3B8] hover:text-white active:bg-[#1B202C] cursor-pointer"
+        >
+          <Save className="w-4 h-4" />
+          <span className="text-[10px] font-medium leading-none">Salvar</span>
+        </button>
+      </nav>
+
+      {/* Non-blocking subtle studio toast (clears mobile bottom dock and Assistente Tracy) */}
       {toast && (
-        <div className="fixed bottom-4 right-4 z-50 px-3.5 py-2 rounded-md bg-[#1D2430] border border-[#00C8B3]/50 text-[12px] font-medium text-white shadow-xl pointer-events-none">
+        <div className="fixed bottom-[70px] lg:bottom-4 left-1/2 -translate-x-1/2 z-50 px-3.5 py-2 rounded-md bg-[#1D2430] border border-[#00C8B3]/50 text-[12px] font-medium text-white shadow-xl pointer-events-none whitespace-nowrap max-w-[90vw] truncate">
           {toast}
         </div>
+      )}
+
+      {/* Floating Assistente Tracy (Voice & AI Commands with female voice) */}
+      {!showSplash && (
+        <TracyAssistant
+          context={{
+            selectedClipName: selectedClip?.name ?? null,
+            selectedClipKind: selectedClip?.kind ?? null,
+            aspectRatio: project.aspectRatio,
+            currentTime,
+            totalDuration,
+          }}
+          onExecuteActions={handleExecuteTracyActions}
+        />
       )}
 
       {/* Animated Tracy Edit Splash Screen with Startup Sound */}

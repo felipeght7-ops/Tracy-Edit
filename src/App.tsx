@@ -447,15 +447,75 @@ export default function App() {
     showToast('Projeto zerado.');
   }, [pushHistory, showToast]);
 
-  // Import media files
+  // Import media files and place them directly on the timeline ready to edit
   const handleImportFiles = useCallback(
     async (files: FileList | File[]) => {
       const list = Array.from(files);
+      if (list.length === 0) return;
+
+      let workingProject = projectRef.current;
+      let addedCount = 0;
+      let firstAddedClip: TimelineClip | null = null;
+      const hadClipsBefore = workingProject.clips.length > 0;
+      const videoWaveJobs: Array<{ id: string; url: string }> = [];
+
+      const queueAssetToWorkingTimeline = (asset: MediaAsset) => {
+        const desiredType: TrackType = asset.kind === 'audio' ? 'audio' : 'video';
+        let track = workingProject.tracks.find((t) => t.type === desiredType);
+        if (!track && asset.kind !== 'audio') {
+          track = workingProject.tracks.find((t) => t.type === 'overlay');
+        }
+        if (!track) return;
+
+        const existing = workingProject.clips.filter((c) => c.trackId === track!.id);
+        const endOfTrack = existing.reduce((m, c) => Math.max(m, c.start + c.duration), 0);
+        const startSec =
+          asset.kind === 'audio'
+            ? existing.length === 0
+              ? playheadRef.current
+              : endOfTrack
+            : endOfTrack;
+
+        const newClip: TimelineClip = {
+          id: uid('clip'),
+          trackId: track.id,
+          assetId: asset.id,
+          kind: asset.kind,
+          name: asset.name,
+          start: Math.max(0, startSec),
+          duration: Math.max(0.5, asset.duration),
+          sourceStart: 0,
+          sourceDuration: asset.kind === 'image' ? 60 : Math.max(0.5, asset.duration),
+          speed: 1,
+          transform: createDefaultTransform(),
+          color: createDefaultColor(),
+          effect: 'none',
+          effectIntensity: 0.75,
+          bgRemoval: createDefaultBgRemoval(),
+          audio: createDefaultAudio(),
+          transitionIn: { type: 'none', duration: 0.5 },
+          transitionOut: { type: 'none', duration: 0.5 },
+          kenBurns: asset.kind === 'image',
+        };
+
+        workingProject = {
+          ...workingProject,
+          clips: [...workingProject.clips, newClip],
+        };
+        if (!firstAddedClip) firstAddedClip = newClip;
+        addedCount += 1;
+      };
+
       for (const file of list) {
         const url = URL.createObjectURL(file);
-        const isVideo = file.type.startsWith('video/');
-        const isAudio = file.type.startsWith('audio/');
-        const isImage = file.type.startsWith('image/');
+        const mime = (file.type || '').toLowerCase();
+        const ext = file.name.toLowerCase();
+        const isVideo =
+          mime.startsWith('video/') || /\.(mp4|mov|m4v|webm|mkv|avi|3gp)$/i.test(ext);
+        const isAudio =
+          mime.startsWith('audio/') || /\.(mp3|wav|m4a|ogg|aac|flac|opus)$/i.test(ext);
+        const isImage =
+          mime.startsWith('image/') || /\.(jpg|jpeg|png|webp|gif|heic|bmp)$/i.test(ext);
         if (!isVideo && !isAudio && !isImage) continue;
 
         const id = uid('asset');
@@ -473,15 +533,9 @@ export default function App() {
             file,
           };
           setAssets((prev) => ({ ...prev, [id]: asset }));
+          queueAssetToWorkingTimeline(asset);
         } else if (isVideo) {
           const meta = await probeVideoMeta(url);
-          let waveform: number[] | undefined;
-          try {
-            const wf = await computeWaveformFromUrl(url);
-            waveform = wf.waveform;
-          } catch {
-            // silent video
-          }
           const asset: MediaAsset = {
             id,
             name: file.name.replace(/\.[^.]+$/, ''),
@@ -491,10 +545,11 @@ export default function App() {
             width: meta.width,
             height: meta.height,
             thumbnail: meta.thumbnail,
-            waveform,
             file,
           };
           setAssets((prev) => ({ ...prev, [id]: asset }));
+          queueAssetToWorkingTimeline(asset);
+          videoWaveJobs.push({ id, url });
         } else {
           let duration = 8;
           let waveform: number[] = [];
@@ -515,11 +570,48 @@ export default function App() {
             file,
           };
           setAssets((prev) => ({ ...prev, [id]: asset }));
+          queueAssetToWorkingTimeline(asset);
         }
       }
-      showToast(`${list.length} arquivo(s) importado(s).`);
+
+      if (addedCount > 0) {
+        pushHistory(workingProject);
+        projectRef.current = workingProject;
+        if (firstAddedClip) {
+          const chosen: TimelineClip = firstAddedClip;
+          setSelectedClipId(chosen.id);
+          if (!hadClipsBefore) {
+            playheadRef.current = chosen.start;
+            setCurrentTime(chosen.start);
+          }
+        }
+        // Close mobile library sheet so the user immediately sees the clip ready on the timeline
+        if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+          setMobileSheet(null);
+        }
+        showToast(
+          addedCount === 1
+            ? 'Mídia adicionada na linha do tempo!'
+            : `${addedCount} arquivos adicionados na linha do tempo!`
+        );
+      }
+
+      // Compute video waveforms asynchronously so importing feels instant on phones
+      for (const job of videoWaveJobs) {
+        void computeWaveformFromUrl(job.url)
+          .then((wf) => {
+            setAssets((prev) => {
+              const cur = prev[job.id];
+              if (!cur) return prev;
+              return { ...prev, [job.id]: { ...cur, waveform: wf.waveform } };
+            });
+          })
+          .catch(() => {
+            // silent video
+          });
+      }
     },
-    [showToast]
+    [pushHistory, showToast]
   );
 
   // Add asset to compatible track

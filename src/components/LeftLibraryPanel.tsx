@@ -197,7 +197,7 @@ export function LeftLibraryPanel({
                 onClick={() => onSelectTab(id)}
                 className={`w-[58px] py-2 rounded-md flex flex-col items-center justify-center gap-1 transition-colors cursor-pointer ${
                   active
-                    ? 'bg-[#1D2430] text-[#00C8B3]'
+                    ? 'bg-[#2C1624] text-[#F472B6]'
                     : 'text-[#8B95A8] hover:text-white hover:bg-[#181C25]'
                 }`}
               >
@@ -241,7 +241,7 @@ export function LeftLibraryPanel({
           {activeTab === 'media' && (
             <button
               onClick={() => fileInputRef.current?.click()}
-              className="flex items-center gap-1 text-[11.5px] font-medium text-[#00C8B3] hover:text-[#00E0C8] cursor-pointer whitespace-nowrap"
+              className="flex items-center gap-1 text-[11.5px] font-medium text-[#EC4899] hover:text-[#F472B6] cursor-pointer whitespace-nowrap"
             >
               <Plus className="w-3.5 h-3.5" />
               Adicionar
@@ -270,11 +270,11 @@ export function LeftLibraryPanel({
                 onClick={() => fileInputRef.current?.click()}
                 className={`border border-dashed rounded-lg p-4 text-center cursor-pointer transition-colors ${
                   isDragOver
-                    ? 'border-[#00C8B3] bg-[#00C8B3]/10'
+                    ? 'border-[#EC4899] bg-[#EC4899]/10'
                     : 'border-[#2D3548] bg-[#101218] hover:border-[#475569]'
                 }`}
               >
-                <Upload className="w-5 h-5 mx-auto mb-1.5 text-[#00C8B3]" />
+                <Upload className="w-5 h-5 mx-auto mb-1.5 text-[#EC4899]" />
                 <p className="text-[12px] font-medium text-[#E2E8F0]">
                   Importar vídeo, áudio ou imagem
                 </p>
@@ -305,11 +305,11 @@ export function LeftLibraryPanel({
                     key={asset.id}
                     draggable
                     onDragStart={() => onDragAssetStart(asset)}
-                    className="group relative rounded-md overflow-hidden bg-[#101218] border border-[#252A36] hover:border-[#00C8B3]/70 transition-colors"
+                    className="group relative rounded-md overflow-hidden bg-[#101218] border border-[#252A36] hover:border-[#EC4899]/70 transition-colors"
                   >
                     <div className="aspect-video w-full bg-[#0B0D12] overflow-hidden relative">
                       {asset.kind === 'audio' ? (
-                        <div className="w-full h-full flex items-center justify-center bg-[#18202B] text-[#00C8B3]">
+                        <div className="w-full h-full flex items-center justify-center bg-[#18202B] text-[#EC4899]">
                           <Music className="w-6 h-6" />
                         </div>
                       ) : asset.thumbnail || asset.kind === 'image' ? (
@@ -329,7 +329,7 @@ export function LeftLibraryPanel({
                       <button
                         onClick={() => onAddAssetToTimeline(asset)}
                         title="Adicionar à timeline"
-                        className="absolute bottom-1.5 right-1.5 w-6 h-6 rounded bg-[#00C8B3] text-[#081314] flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
+                        className="absolute bottom-1.5 right-1.5 w-6 h-6 rounded bg-[#DB2777] text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
                       >
                         <Plus className="w-4 h-4 stroke-[2.5]" />
                       </button>
@@ -367,7 +367,7 @@ export function LeftLibraryPanel({
                   value={audioSearch}
                   onChange={(e) => setAudioSearch(e.target.value)}
                   placeholder="Buscar trilhas ou SFX..."
-                  className="w-full pl-8 pr-3 py-1.5 bg-[#0E1014] border border-[#252A36] focus:border-[#00C8B3] rounded-md text-[12px] text-white outline-none placeholder:text-[#64748B]"
+                  className="w-full pl-8 pr-3 py-1.5 bg-[#0E1014] border border-[#252A36] focus:border-[#EC4899] rounded-md text-[12px] text-white outline-none placeholder:text-[#64748B]"
                 />
               </div>
 
@@ -378,7 +378,7 @@ export function LeftLibraryPanel({
                     onClick={() => setAudioCategory(cat)}
                     className={`px-2 py-1 rounded text-[11px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
                       audioCategory === cat
-                        ? 'bg-[#232836] text-[#00C8B3]'
+                        ? 'bg-[#232836] text-[#EC4899]'
                         : 'text-[#8B95A8] hover:text-white'
                     }`}
                   >
@@ -401,7 +401,7 @@ export function LeftLibraryPanel({
                         title={playing ? 'Parar prévia' : 'Ouvir prévia'}
                         className={`w-8 h-8 rounded shrink-0 flex items-center justify-center transition-colors cursor-pointer ${
                           playing
-                            ? 'bg-[#00C8B3] text-[#091214]'
+                            ? 'bg-[#DB2777] text-white'
                             : 'bg-[#1D2230] text-[#E2E8F0] hover:bg-[#2B3345]'
                         }`}
                       >
@@ -429,7 +429,7 @@ export function LeftLibraryPanel({
                       <button
                         onClick={() => void handleAddBuiltinAudio(track)}
                         title="Adicionar à timeline"
-                        className="p-1.5 rounded bg-[#1B1F28] hover:bg-[#00C8B3] text-[#CBD5E1] hover:text-[#081314] transition-colors cursor-pointer shrink-0"
+                        className="p-1.5 rounded bg-[#1B1F28] hover:bg-[#DB2777] text-[#CBD5E1] hover:text-white transition-colors cursor-pointer shrink-0"
                       >
                         <Plus className="w-3.5 h-3.5" />
                       </button>
@@ -440,7 +440,7 @@ export function LeftLibraryPanel({
 
               <button
                 onClick={() => fileInputRef.current?.click()}
-                className="w-full py-2 rounded-md border border-[#252A36] hover:border-[#00C8B3] text-[12px] font-medium text-[#CBD5E1] hover:text-white flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                className="w-full py-2 rounded-md border border-[#252A36] hover:border-[#EC4899] text-[12px] font-medium text-[#CBD5E1] hover:text-white flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
               >
                 <Upload className="w-3.5 h-3.5" />
                 Importar áudio do computador
@@ -458,7 +458,7 @@ export function LeftLibraryPanel({
                 <button
                   key={preset.id}
                   onClick={() => onAddTextPreset(idx)}
-                  className="w-full text-left rounded-md bg-[#101218] border border-[#252A36] hover:border-[#00C8B3] p-3 transition-colors cursor-pointer group"
+                  className="w-full text-left rounded-md bg-[#101218] border border-[#252A36] hover:border-[#EC4899] p-3 transition-colors cursor-pointer group"
                 >
                   <div className="h-12 rounded bg-[#0B0D12] flex items-center justify-center px-3 mb-2 overflow-hidden">
                     <span
@@ -477,7 +477,7 @@ export function LeftLibraryPanel({
                     <span className="text-[12px] font-medium text-[#E2E8F0]">
                       {preset.label}
                     </span>
-                    <span className="text-[11px] text-[#00C8B3] opacity-0 group-hover:opacity-100 transition-opacity">
+                    <span className="text-[11px] text-[#EC4899] opacity-0 group-hover:opacity-100 transition-opacity">
                       + Inserir
                     </span>
                   </div>
@@ -491,7 +491,7 @@ export function LeftLibraryPanel({
             <div className="space-y-3">
               <div className="rounded-lg border border-[#252A36] bg-[#101218] p-3 space-y-2.5">
                 <div className="flex items-center gap-2">
-                  <Wand2 className="w-4 h-4 text-[#00C8B3]" />
+                  <Wand2 className="w-4 h-4 text-[#EC4899]" />
                   <h3 className="text-[12.5px] font-semibold text-white">
                     Legendas automáticas
                   </h3>
@@ -505,7 +505,7 @@ export function LeftLibraryPanel({
                   <select
                     value={captionLang}
                     onChange={(e) => setCaptionLang(e.target.value)}
-                    className="w-full bg-[#15181F] border border-[#252A36] rounded px-2.5 py-1.5 text-[12px] text-white outline-none focus:border-[#00C8B3]"
+                    className="w-full bg-[#15181F] border border-[#252A36] rounded px-2.5 py-1.5 text-[12px] text-white outline-none focus:border-[#EC4899]"
                   >
                     <option value="pt-BR">Português (Brasil)</option>
                     <option value="en-US">Inglês (US)</option>
@@ -517,7 +517,7 @@ export function LeftLibraryPanel({
                 <button
                   onClick={() => void onGenerateAutoCaptions(captionLang)}
                   disabled={isTranscribing}
-                  className="w-full py-2 rounded-md bg-[#00C8B3] hover:bg-[#00E0C8] disabled:opacity-50 text-[#081314] font-semibold text-[12px] flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                  className="w-full py-2 rounded-md bg-[#DB2777] hover:bg-[#EC4899] disabled:opacity-50 text-white font-semibold text-[12px] flex items-center justify-center gap-2 transition-colors cursor-pointer"
                 >
                   {isTranscribing ? (
                     <>
@@ -585,7 +585,7 @@ export function LeftLibraryPanel({
                         key={clip.id}
                         className={`rounded-md border p-2 bg-[#101218] transition-colors ${
                           selectedClip?.id === clip.id
-                            ? 'border-[#00C8B3]'
+                            ? 'border-[#EC4899]'
                             : 'border-[#252A36]'
                         }`}
                       >
@@ -595,7 +595,7 @@ export function LeftLibraryPanel({
                               onSeek(clip.start);
                               onSelectClip(clip.id);
                             }}
-                            className="text-[10.5px] font-mono tabular-nums text-[#00C8B3] hover:underline cursor-pointer"
+                            className="text-[10.5px] font-mono tabular-nums text-[#EC4899] hover:underline cursor-pointer"
                           >
                             {formatTimecode(clip.start)} — {formatTimecode(clip.start + clip.duration)}
                           </button>
@@ -611,7 +611,7 @@ export function LeftLibraryPanel({
                           rows={2}
                           value={clip.textStyle?.text ?? ''}
                           onChange={(e) => onUpdateClipText(clip.id, e.target.value)}
-                          className="w-full bg-[#15181F] border border-[#252A36] focus:border-[#00C8B3] rounded px-2 py-1 text-[11.5px] text-white outline-none resize-none"
+                          className="w-full bg-[#15181F] border border-[#252A36] focus:border-[#EC4899] rounded px-2 py-1 text-[11.5px] text-white outline-none resize-none"
                         />
                       </div>
                     ))}
@@ -637,7 +637,7 @@ export function LeftLibraryPanel({
                     onClick={() => setEffectCategory(cat)}
                     className={`px-2 py-1 rounded text-[11px] font-medium transition-colors cursor-pointer ${
                       effectCategory === cat
-                        ? 'bg-[#232836] text-[#00C8B3]'
+                        ? 'bg-[#232836] text-[#EC4899]'
                         : 'text-[#8B95A8] hover:text-white'
                     }`}
                   >
@@ -650,7 +650,7 @@ export function LeftLibraryPanel({
                 <div className="bg-[#101218] border border-[#252A36] rounded-md p-2.5 space-y-1.5">
                   <div className="flex justify-between text-[11px]">
                     <span className="text-[#CBD5E1]">Intensidade do efeito</span>
-                    <span className="font-mono tabular-nums text-[#00C8B3]">
+                    <span className="font-mono tabular-nums text-[#EC4899]">
                       {Math.round(selectedClip.effectIntensity * 100)}%
                     </span>
                   </div>
@@ -677,7 +677,7 @@ export function LeftLibraryPanel({
                       onClick={() => onApplyEffect(ef.id)}
                       className={`text-left rounded-md overflow-hidden border transition-colors cursor-pointer ${
                         active
-                          ? 'border-[#00C8B3] bg-[#1D2430]'
+                          ? 'border-[#EC4899] bg-[#2C1624]'
                           : 'border-[#252A36] bg-[#101218] hover:border-[#475569]'
                       }`}
                     >
@@ -708,7 +708,7 @@ export function LeftLibraryPanel({
                   onClick={() => setTransSide('in')}
                   className={`flex-1 py-1.5 text-[11.5px] font-medium rounded cursor-pointer transition-colors ${
                     transSide === 'in'
-                      ? 'bg-[#232836] text-[#00C8B3]'
+                      ? 'bg-[#232836] text-[#EC4899]'
                       : 'text-[#8B95A8] hover:text-white'
                   }`}
                 >
@@ -718,7 +718,7 @@ export function LeftLibraryPanel({
                   onClick={() => setTransSide('out')}
                   className={`flex-1 py-1.5 text-[11.5px] font-medium rounded cursor-pointer transition-colors ${
                     transSide === 'out'
-                      ? 'bg-[#232836] text-[#00C8B3]'
+                      ? 'bg-[#232836] text-[#EC4899]'
                       : 'text-[#8B95A8] hover:text-white'
                   }`}
                 >
@@ -729,7 +729,7 @@ export function LeftLibraryPanel({
               <div className="space-y-1.5 bg-[#101218] border border-[#252A36] rounded-md p-2.5">
                 <div className="flex justify-between text-[11px]">
                   <span className="text-[#CBD5E1]">Duração da transição</span>
-                  <span className="font-mono tabular-nums text-[#00C8B3]">
+                  <span className="font-mono tabular-nums text-[#EC4899]">
                     {transDuration.toFixed(2)}s
                   </span>
                 </div>
@@ -758,7 +758,7 @@ export function LeftLibraryPanel({
                       onClick={() => onApplyTransition(transSide, tr.id, transDuration)}
                       className={`text-left rounded-md overflow-hidden border transition-colors cursor-pointer ${
                         active
-                          ? 'border-[#00C8B3] bg-[#1D2430]'
+                          ? 'border-[#EC4899] bg-[#2C1624]'
                           : 'border-[#252A36] bg-[#101218] hover:border-[#475569]'
                       }`}
                     >
@@ -798,7 +798,7 @@ export function LeftLibraryPanel({
                         onUpdateBgRemoval({ enabled: !selectedClip.bgRemoval.enabled })
                       }
                       className={`w-11 h-6 rounded-full transition-colors p-0.5 cursor-pointer ${
-                        selectedClip.bgRemoval.enabled ? 'bg-[#00C8B3]' : 'bg-[#2C3344]'
+                        selectedClip.bgRemoval.enabled ? 'bg-[#EC4899]' : 'bg-[#2C3344]'
                       }`}
                       aria-label="Ativar remoção de fundo"
                     >
@@ -820,7 +820,7 @@ export function LeftLibraryPanel({
                         onClick={() => onUpdateBgRemoval({ mode: 'chroma', enabled: true })}
                         className={`flex-1 py-1.5 text-[11.5px] font-medium rounded cursor-pointer transition-colors ${
                           selectedClip.bgRemoval.mode === 'chroma'
-                            ? 'bg-[#232836] text-[#00C8B3]'
+                            ? 'bg-[#232836] text-[#EC4899]'
                             : 'text-[#8B95A8] hover:text-white'
                         }`}
                       >
@@ -833,7 +833,7 @@ export function LeftLibraryPanel({
                         }}
                         className={`flex-1 py-1.5 text-[11.5px] font-medium rounded cursor-pointer transition-colors ${
                           selectedClip.bgRemoval.mode === 'smart'
-                            ? 'bg-[#232836] text-[#00C8B3]'
+                            ? 'bg-[#232836] text-[#EC4899]'
                             : 'text-[#8B95A8] hover:text-white'
                         }`}
                       >
@@ -884,7 +884,7 @@ export function LeftLibraryPanel({
                       <div className="space-y-1">
                         <div className="flex justify-between text-[11px]">
                           <span className="text-[#CBD5E1]">Tolerância</span>
-                          <span className="font-mono tabular-nums text-[#00C8B3]">
+                          <span className="font-mono tabular-nums text-[#EC4899]">
                             {Math.round(selectedClip.bgRemoval.similarity * 100)}%
                           </span>
                         </div>
@@ -904,7 +904,7 @@ export function LeftLibraryPanel({
                       <div className="space-y-1">
                         <div className="flex justify-between text-[11px]">
                           <span className="text-[#CBD5E1]">Suavidade das bordas</span>
-                          <span className="font-mono tabular-nums text-[#00C8B3]">
+                          <span className="font-mono tabular-nums text-[#EC4899]">
                             {Math.round(selectedClip.bgRemoval.smoothness * 100)}%
                           </span>
                         </div>
@@ -924,7 +924,7 @@ export function LeftLibraryPanel({
                       <div className="space-y-1">
                         <div className="flex justify-between text-[11px]">
                           <span className="text-[#CBD5E1]">Remoção de reflexo (Spill)</span>
-                          <span className="font-mono tabular-nums text-[#00C8B3]">
+                          <span className="font-mono tabular-nums text-[#EC4899]">
                             {Math.round(selectedClip.bgRemoval.spill * 100)}%
                           </span>
                         </div>
@@ -962,7 +962,7 @@ export function LeftLibraryPanel({
                           onClick={() => onUpdateBgRemoval({ replaceMode: mode })}
                           className={`py-1.5 text-[11px] font-medium rounded border cursor-pointer transition-colors ${
                             selectedClip.bgRemoval.replaceMode === mode
-                              ? 'border-[#00C8B3] bg-[#1D2430] text-[#00C8B3]'
+                              ? 'border-[#EC4899] bg-[#2C1624] text-[#F472B6]'
                               : 'border-[#252A36] bg-[#15181F] text-[#94A3B8] hover:text-white'
                           }`}
                         >
@@ -991,7 +991,7 @@ export function LeftLibraryPanel({
                             onClick={() => onUpdateBgRemoval({ replaceImageSrc: img.id })}
                             className={`aspect-video rounded overflow-hidden border cursor-pointer ${
                               selectedClip.bgRemoval.replaceImageSrc === img.id
-                                ? 'border-[#00C8B3]'
+                                ? 'border-[#EC4899]'
                                 : 'border-[#252A36]'
                             }`}
                           >

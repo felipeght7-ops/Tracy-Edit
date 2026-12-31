@@ -1,0 +1,33 @@
+{
+  "id": "/",
+  "name": "Tracy Edit — Edição de Vídeos",
+  "short_name": "Tracy Edit",
+  "description": "Editor de vídeo multipista no navegador com efeitos, transições, remoção de fundo, legendas automáticas e exportação até 4K.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "theme_color": "#EC4899",
+  "background_color": "#0E1014",
+  "lang": "pt-BR",
+  "icons": [
+    {
+      "src": "/pwa-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-maskable-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

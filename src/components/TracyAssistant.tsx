@@ -31,6 +31,8 @@ export interface TracyAction {
   replaceColor?: string;
   aspectRatio?: '16:9' | '9:16' | '1:1' | '4:5';
   timeSeconds?: number;
+  volume?: number;
+  speed?: number;
   tabId?: string;
 }
 
@@ -53,11 +55,11 @@ interface TracyAssistantProps {
 }
 
 const QUICK_PROMPTS = [
-  'Música lo-fi',
-  'Remover fundo verde',
-  'Texto Olá pessoal',
-  'Efeito cinema',
+  'Cortar respirações',
+  'Mixar áudio',
   'Vertical 9:16',
+  'Remover fundo verde',
+  'Legendas automáticas',
 ];
 
 function stripAccents(str: string): string {
@@ -77,6 +79,72 @@ function parseSingleQuickCommand(raw: string): { reply: string; actions: TracyAc
   const original = raw.trim();
   const q = stripAccents(original);
   if (!q) return null;
+
+  // 0a. Autonomous silence / breath cutting
+  if (/(cort|tir|remov|apag|limp|elimin).*(respirac|paus|silenc|ar\s+morto|vacuo|espaco)/.test(q) || /jump\s*cut|cortar\s+silencio|cortar\s+respiracao/.test(q)) {
+    return {
+      reply: 'Analisando o áudio para cortar respirações e pausas agora!',
+      actions: [{ type: 'cut_silences' }],
+    };
+  }
+
+  // 0b. Autonomous multi-track audio mixing & voice polish
+  if (/(mix|equilibr|nivel|melhor|trat|limp|master|ajust|equaliz).*(audio|som|voz|trilha|musica)/.test(q) || /abaix.*music.*voz|destac.*voz|mixar\s+audio|auto\s*mix/.test(q)) {
+    return {
+      reply: 'Pronto! Mixei o áudio destacando a voz e equilibrando a trilha.',
+      actions: [{ type: 'auto_mix_audio' }],
+    };
+  }
+
+  // 0c. Direct volume control
+  const volPctMatch = q.match(/(?:volume|som|audio).*?(\d{1,3})\s*%/);
+  if (volPctMatch) {
+    const pct = Math.max(0, Math.min(200, Number(volPctMatch[1])));
+    return {
+      reply: `Pronto! Ajustei o volume para ${pct}%.`,
+      actions: [{ type: 'set_volume', volume: pct / 100 }],
+    };
+  }
+  if (/(mut|sem\s+som|silenci).*(clipe|audio|video)/.test(q) || /^mutar$/.test(q)) {
+    return {
+      reply: 'Pronto! Mutei o clipe selecionado.',
+      actions: [{ type: 'set_volume', volume: 0 }],
+    };
+  }
+  if (/(aument|sub).*(volume|som|audio)/.test(q)) {
+    return {
+      reply: 'Pronto! Aumentei o volume.',
+      actions: [{ type: 'set_volume', volume: 1.35 }],
+    };
+  }
+  if (/(abaix|diminu|reduz).*(volume|som|audio)/.test(q)) {
+    return {
+      reply: 'Pronto! Abaixei o volume.',
+      actions: [{ type: 'set_volume', volume: 0.45 }],
+    };
+  }
+
+  // 0d. Playback speed control
+  const speedNumMatch = q.match(/(?:velocidade|speed|aceler|deix).*?(\d+(?:[.,]\d+)?)\s*x/);
+  if (speedNumMatch) {
+    const spd = Math.max(0.25, Math.min(4, Number(speedNumMatch[1].replace(',', '.'))));
+    return {
+      reply: `Pronto! Velocidade ajustada para ${spd}x.`,
+      actions: [{ type: 'set_speed', speed: spd }],
+    };
+  }
+  if (/camera\s+lenta|slow\s*motion|mais\s+devagar/.test(q)) {
+    return {
+      reply: 'Pronto! Ativei câmera lenta (0.5x).',
+      actions: [{ type: 'set_speed', speed: 0.5 }],
+    };
+  }
+  if (/aceler|mais\s+rapid/.test(q)) {
+    return {
+      reply: 'Pronto! Acelerei o clipe para 1.5x.',
+      actions: [{ type: 'set_speed', speed: 1.5 }],
+    };
+  }
 
   // 1. Add text ("adicione texto X", "coloque texto X", "texto: X", "escreva X")
   const textMatch = original.match(
@@ -400,7 +468,7 @@ export function TracyAssistant({ context, onExecuteActions }: TracyAssistantProp
     {
       id: 'welcome',
       role: 'tracy',
-      text: 'Oi! Sou a Tracy. Fale ou digite um comando — música, texto, fundo verde, efeito ou formato!',
+      text: 'Oi! Sou a Tracy. Peça para cortar respirações, mixar áudio, mudar para 9:16, remover fundo verde ou gerar legendas!',
     },
   ]);
 
@@ -470,48 +538,10 @@ export function TracyAssistant({ context, onExecuteActions }: TracyAssistantProp
       if (!voiceEnabled || !text.trim()) return;
       stopVoice();
       const seq = ++speakSeqRef.current;
-      const controller = new AbortController();
-      ttsAbortRef.current = controller;
-      const timeoutId = setTimeout(() => controller.abort(), 5500);
       setIsSpeaking(true);
-
-      try {
-        const resp = await fetch('/api/assistant/speak', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ text }),
-          signal: controller.signal,
-        });
-        clearTimeout(timeoutId);
-        if (seq !== speakSeqRef.current) return;
-        if (!resp.ok) throw new Error('TTS unavailable');
-        const data = (await resp.json()) as { audioBase64?: string; mimeType?: string };
-        if (seq !== speakSeqRef.current) return;
-        if (!data.audioBase64) throw new Error('Empty audio');
-
-        const player = audioRef.current ?? new Audio();
-        audioRef.current = player;
-        player.src = `data:${data.mimeType || 'audio/wav'};base64,${data.audioBase64}`;
-        player.onended = () => {
-          if (seq === speakSeqRef.current) setIsSpeaking(false);
-        };
-        player.onerror = () => {
-          if (seq !== speakSeqRef.current) return;
-          void speakWithBrowserFallback(text).then(() => {
-            if (seq === speakSeqRef.current) setIsSpeaking(false);
-          });
-        };
-        await player.play();
-      } catch {
-        clearTimeout(timeoutId);
-        if (seq !== speakSeqRef.current) return;
-        await speakWithBrowserFallback(text);
-        if (seq === speakSeqRef.current) setIsSpeaking(false);
-      } finally {
-        if (ttsAbortRef.current === controller) {
-          ttsAbortRef.current = null;
-        }
-      }
+      // Speak immediately using native Portuguese female voice for instant zero-lag response
+      await speakWithBrowserFallback(text);
+      if (seq === speakSeqRef.current) setIsSpeaking(false);
     },
     [voiceEnabled, stopVoice]
   );
@@ -542,14 +572,19 @@ export function TracyAssistant({ context, onExecuteActions }: TracyAssistantProp
       setIsThinking(true);
 
       try {
-        // 1. Instant local fast-path (no network latency)
+        // 1. Instant local fast-path (0ms network latency)
         const quick = parseQuickCommand(cmd);
         if (quick) {
           const executed = await onExecuteActions(quick.actions);
+          const hasDynamicResult = quick.actions.some(
+            (a) => a.type === 'cut_silences' || a.type === 'auto_mix_audio'
+          );
           const reply =
-            executed.length > 0
-              ? quick.reply
-              : 'Não encontrei um clipe compatível na timeline agora. Adicione um vídeo ou imagem primeiro.';
+            executed.length === 0
+              ? 'Adicione um vídeo ou áudio na timeline primeiro para eu editar.'
+              : hasDynamicResult
+                ? executed.join(' · ')
+                : quick.reply;
           appendTracyMessage(
             reply,
             executed.length > 0 ? executed.join(' · ') : undefined
@@ -759,13 +794,13 @@ export function TracyAssistant({ context, onExecuteActions }: TracyAssistantProp
                 <div
                   className={`max-w-[88%] rounded-xl px-3 py-2 text-[12px] leading-relaxed ${
                     m.role === 'user'
-                      ? 'bg-[#00C8B3] text-[#071314] font-medium'
+                      ? 'bg-[#DB2777] text-white font-medium'
                       : 'bg-[#1D222D] text-[#E2E8F0] border border-[#2B3242]'
                   }`}
                 >
                   <p>{m.text}</p>
                   {m.summary && (
-                    <p className="mt-1 pt-1 border-t border-[#313A4D] text-[10.5px] text-[#00C8B3]">
+                    <p className="mt-1 pt-1 border-t border-[#313A4D] text-[10.5px] text-[#EC4899]">
                       {m.summary}
                     </p>
                   )}
@@ -821,7 +856,7 @@ export function TracyAssistant({ context, onExecuteActions }: TracyAssistantProp
               title={isListening ? 'Parar de ouvir' : 'Falar comando pelo microfone'}
               className={`w-9 h-9 rounded-full shrink-0 flex items-center justify-center transition-colors cursor-pointer ${
                 isListening
-                  ? 'bg-[#FF5C35] text-white'
+                  ? 'bg-[#FF4D8D] text-white'
                   : 'bg-[#F5B942] hover:bg-[#FFD166] text-[#111317]'
               }`}
             >
@@ -840,7 +875,7 @@ export function TracyAssistant({ context, onExecuteActions }: TracyAssistantProp
               type="submit"
               disabled={!input.trim() || isThinking}
               title="Enviar comando"
-              className="w-9 h-9 rounded-full bg-[#00C8B3] hover:bg-[#00E0C8] disabled:opacity-35 text-[#081314] flex items-center justify-center shrink-0 cursor-pointer transition-colors"
+              className="w-9 h-9 rounded-full bg-[#DB2777] hover:bg-[#EC4899] disabled:opacity-35 text-white flex items-center justify-center shrink-0 cursor-pointer transition-colors"
             >
               <Send className="w-3.5 h-3.5" />
             </button>
@@ -869,7 +904,7 @@ export function TracyAssistant({ context, onExecuteActions }: TracyAssistantProp
               aria-hidden="true"
               className="absolute -inset-1 rounded-full animate-ping opacity-40"
               style={{
-                background: isListening ? '#FF5C35' : '#F5B942',
+                background: isListening ? '#FF4D8D' : '#F5B942',
               }}
             />
           )}

@@ -2,9 +2,11 @@ import React, { useRef } from 'react';
 import {
   ChevronLeft,
   ChevronRight,
+  FolderPlus,
   Maximize2,
   Pause,
   Play,
+  Plus,
   SkipBack,
   SkipForward,
   Volume2,
@@ -31,6 +33,9 @@ interface PreviewViewportProps {
   onDragClipOffset: (clipId: string, dx: number, dy: number) => void;
   showCheckerboard: boolean;
   onToggleCheckerboard: () => void;
+  hasClips?: boolean;
+  onOpenImport?: () => void;
+  onNewProject?: () => void;
 }
 
 export function PreviewViewport({
@@ -48,6 +53,9 @@ export function PreviewViewport({
   onDragClipOffset,
   showCheckerboard,
   onToggleCheckerboard,
+  hasClips = true,
+  onOpenImport,
+  onNewProject,
 }: PreviewViewportProps) {
   const frameRef = useRef<HTMLDivElement | null>(null);
   const dragState = useRef<{ startX: number; startY: number } | null>(null);
@@ -117,13 +125,38 @@ export function PreviewViewport({
             }`}
           />
         </div>
+        {!hasClips && onOpenImport && (
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-4 bg-[#0B0D12]/82 text-center z-10">
+            <div className="flex flex-wrap items-center justify-center gap-2.5">
+              {onNewProject && (
+                <button
+                  onClick={onNewProject}
+                  className="flex items-center gap-1.5 px-4 py-2.5 rounded-lg bg-[#1C222E] hover:bg-[#252C3B] border border-[#334155] text-white text-[13px] font-semibold transition-colors cursor-pointer whitespace-nowrap shadow-lg"
+                >
+                  <Plus className="w-4 h-4 text-[#F5B942]" />
+                  <span>Novo projeto</span>
+                </button>
+              )}
+              <button
+                onClick={onOpenImport}
+                className="flex items-center gap-1.5 px-4 py-2.5 rounded-lg bg-[#DB2777] hover:bg-[#EC4899] text-white text-[13px] font-semibold transition-colors cursor-pointer whitespace-nowrap shadow-lg"
+              >
+                <FolderPlus className="w-4 h-4 stroke-[2.2]" />
+                <span>Adicionar mídia</span>
+              </button>
+            </div>
+            <p className="text-[11.5px] text-[#94A3B8] max-w-[280px] leading-snug">
+              Importe vídeos, fotos ou áudios do seu celular ou computador para começar.
+            </p>
+          </div>
+        )}
       </div>
 
       {/* Transport Controls Bar */}
-      <div className="h-11 shrink-0 bg-[#15181F] border-t border-[#252A36] px-4 flex items-center justify-between gap-4">
+      <div className="h-11 shrink-0 bg-[#15181F] border-t border-[#252A36] px-2.5 sm:px-4 flex items-center justify-between gap-2 sm:gap-4">
         {/* Left: Timecode */}
-        <div className="flex items-center gap-2 min-w-[160px] tabular-nums font-mono text-[12px]">
-          <span className="text-[#00C8B3] font-medium">
+        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 sm:min-w-[160px] tabular-nums font-mono text-[11px] sm:text-[12px]">
+          <span className="text-[#EC4899] font-medium">
             {formatTimecode(currentTime)}
           </span>
           <span className="text-[#475569]">/</span>
@@ -149,7 +182,7 @@ export function PreviewViewport({
           <button
             onClick={onTogglePlay}
             title="Reproduzir / Pausar (Espaço)"
-            className="w-8 h-8 mx-1 rounded-full bg-white hover:bg-[#E2E8F0] text-[#091214] flex items-center justify-center transition-colors cursor-pointer"
+            className="w-8 h-8 mx-1 rounded-full bg-white hover:bg-[#E2E8F0] text-[#180612] flex items-center justify-center transition-colors cursor-pointer"
           >
             {isPlaying ? (
               <Pause className="w-4 h-4 fill-current" />
@@ -174,13 +207,13 @@ export function PreviewViewport({
         </div>
 
         {/* Right: Volume + Transparency preview + Fullscreen */}
-        <div className="flex items-center justify-end gap-2.5 min-w-[160px]">
+        <div className="flex items-center justify-end gap-1.5 sm:gap-2.5 min-w-0 sm:min-w-[160px]">
           <button
             onClick={onToggleCheckerboard}
             title="Alternar fundo xadrez (transparência)"
             className={`px-2 py-1 rounded text-[10.5px] font-medium border transition-colors cursor-pointer whitespace-nowrap ${
               showCheckerboard
-                ? 'border-[#00C8B3] text-[#00C8B3] bg-[#00C8B3]/10'
+                ? 'border-[#EC4899] text-[#F472B6] bg-[#EC4899]/12'
                 : 'border-[#252A36] text-[#8B95A8] hover:text-white'
             }`}
           >

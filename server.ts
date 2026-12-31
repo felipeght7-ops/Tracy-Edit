@@ -240,12 +240,18 @@ Catálogo:
 - tabId: "media", "audio", "text", "captions", "effects", "transitions", "background"
 - aspectRatio: "16:9", "9:16", "1:1", "4:5"
 - actions:
+  - cut_silences (corta respirações, pausas e silêncios automaticamente)
+  - auto_mix_audio (mixa e equaliza voz e música automaticamente)
+  - set_volume(volume: number entre 0 e 2)
+  - set_speed(speed: number entre 0.25 e 4)
   - add_audio(audioId), add_text(text, color?, positionY?, fontSize?, animation?, bgOpacity?)
   - apply_effect(effectId, intensity?), apply_transition(transitionId, side?, duration?)
   - set_bg_removal(enabled, mode?: "chroma"|"smart", keyColor?, replaceMode?: "transparent"|"color"|"blur"|"image", replaceColor?)
   - set_aspect_ratio(aspectRatio), split, delete_selected, duplicate_selected, play, pause, seek(timeSeconds), undo, redo, open_tab(tabId), open_export, generate_captions
 
 Regras:
+- "cortar respiração/silêncios/pausas" => cut_silences.
+- "mixar áudio / equilibrar som / abaixar música pra voz" => auto_mix_audio.
 - "adicionar fundo verde"/"tela verde" => set_bg_removal(enabled:true, mode:"chroma", keyColor:"#00cc44", replaceMode:"color", replaceColor:"#00cc44").
 - "remover fundo verde" => set_bg_removal(enabled:true, mode:"chroma", keyColor:"#1ad14c", replaceMode:"transparent").
 - "adicione texto X" => add_text com text exato X.
@@ -288,6 +294,8 @@ Regras:
                     replaceColor: { type: "string" },
                     aspectRatio: { type: "string" },
                     timeSeconds: { type: "number" },
+                    volume: { type: "number" },
+                    speed: { type: "number" },
                     tabId: { type: "string" },
                   },
                   required: ["type"],

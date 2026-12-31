@@ -22,6 +22,7 @@ import { Timeline } from './components/Timeline';
 import { TopBar } from './components/TopBar';
 import { TracyAssistant, type TracyAction } from './components/TracyAssistant';
 import { MultiTrackAudioEngine } from './lib/audioMixer';
+import { autoMixProjectAudio, detectSpeechSegments } from './lib/audioTools';
 import {
   BUILTIN_AUDIO_LIBRARY,
   audioAssetFromBuiltin,
@@ -1018,6 +1019,130 @@ export default function App() {
 
       for (const act of actions) {
         switch (act.type) {
+          case 'cut_silences': {
+            const t = playheadRef.current;
+            const target =
+              (workingSelectedId &&
+                workingProject.clips.find(
+                  (c) => c.id === workingSelectedId && (c.kind === 'video' || c.kind === 'audio') && c.assetId
+                )) ||
+              workingProject.clips.find(
+                (c) => (c.kind === 'video' || c.kind === 'audio') && c.assetId && t >= c.start && t <= c.start + c.duration
+              ) ||
+              workingProject.clips.find((c) => (c.kind === 'video' || c.kind === 'audio') && c.assetId);
+
+            if (!target || !target.assetId) {
+              done.push('Nenhum clipe com áudio encontrado na timeline');
+              break;
+            }
+            const asset = assetsRef.current[target.assetId];
+            if (!asset) {
+              done.push('Arquivo de áudio do clipe não encontrado');
+              break;
+            }
+
+            const sliceDur = target.duration * target.speed;
+            const result = await detectSpeechSegments(asset.src, target.sourceStart, sliceDur, {
+              minSilenceSec: 0.28,
+              padBeforeSec: 0.07,
+              padAfterSec: 0.09,
+            });
+
+            if (!result.hadAudio) {
+              done.push('Esse clipe não tem áudio audível para cortar pausas');
+              break;
+            }
+            if (result.removedCount === 0 || result.removedSeconds < 0.2) {
+              done.push('Não encontrei respirações ou pausas longas para cortar');
+              break;
+            }
+
+            let cursor = target.start;
+            const newSegments: TimelineClip[] = result.segments.map((seg, idx) => {
+              const segSrcDur = seg.endOffset - seg.startOffset;
+              const segTlDur = Math.max(0.15, segSrcDur / target.speed);
+              const piece: TimelineClip = {
+                ...target,
+                id: idx === 0 ? target.id : uid(target.kind),
+                start: cursor,
+                duration: segTlDur,
+                sourceStart: target.sourceStart + seg.startOffset,
+                transitionIn: idx === 0 ? target.transitionIn : { type: 'none', duration: 0 },
+                transitionOut: idx === result.segments.length - 1 ? target.transitionOut : { type: 'none', duration: 0 },
+              };
+              cursor += segTlDur;
+              return piece;
+            });
+
+            workingProject = {
+              ...workingProject,
+              clips: workingProject.clips.flatMap((c) => (c.id === target.id ? newSegments : [c])),
+            };
+            dirty = true;
+            workingSelectedId = newSegments[0].id;
+            done.push(
+              `Pronto! Cortei ${result.removedCount} pausa(s)/respiração(ões) (-${result.removedSeconds.toFixed(1)}s).`
+            );
+            break;
+          }
+          case 'auto_mix_audio': {
+            const hasAudioLike = workingProject.clips.some(
+              (c) => c.kind === 'audio' || c.kind === 'video'
+            );
+            if (!hasAudioLike) {
+              done.push('Nenhum clipe de vídeo ou áudio para mixar');
+              break;
+            }
+            const mixed = autoMixProjectAudio(workingProject.clips, workingProject.tracks);
+            workingProject = { ...workingProject, clips: mixed.clips };
+            dirty = true;
+            done.push(mixed.summary);
+            break;
+          }
+          case 'set_volume': {
+            const vol = typeof act.volume === 'number' ? Math.max(0, Math.min(2, act.volume)) : 1;
+            const target =
+              (workingSelectedId &&
+                workingProject.clips.find(
+                  (c) => c.id === workingSelectedId && (c.kind === 'audio' || c.kind === 'video')
+                )) ||
+              workingProject.clips.find((c) => c.kind === 'audio' || c.kind === 'video');
+            if (target) {
+              workingProject = {
+                ...workingProject,
+                clips: workingProject.clips.map((c) =>
+                  c.id === target.id
+                    ? { ...c, audio: { ...c.audio, volume: vol, muted: vol === 0 } }
+                    : c
+                ),
+              };
+              dirty = true;
+              workingSelectedId = target.id;
+              done.push(vol === 0 ? 'Clipe mutado' : `Volume em ${Math.round(vol * 100)}%`);
+            }
+            break;
+          }
+          case 'set_speed': {
+            const spd = typeof act.speed === 'number' ? Math.max(0.25, Math.min(4, act.speed)) : 1;
+            const target =
+              (workingSelectedId &&
+                workingProject.clips.find((c) => c.id === workingSelectedId && c.kind !== 'text')) ||
+              workingProject.clips.find((c) => c.kind === 'video' || c.kind === 'audio');
+            if (target) {
+              const oldSrcLen = target.duration * target.speed;
+              const newDur = Math.max(0.25, oldSrcLen / spd);
+              workingProject = {
+                ...workingProject,
+                clips: workingProject.clips.map((c) =>
+                  c.id === target.id ? { ...c, speed: spd, duration: newDur } : c
+                ),
+              };
+              dirty = true;
+              workingSelectedId = target.id;
+              done.push(`Velocidade ${spd}x`);
+            }
+            break;
+          }
           case 'add_audio': {
             const trackMeta =
               BUILTIN_AUDIO_LIBRARY.find((a) => a.id === act.audioId) ||
@@ -1473,6 +1598,9 @@ export default function App() {
           }
           showCheckerboard={showCheckerboard}
           onToggleCheckerboard={() => setShowCheckerboard((v) => !v)}
+          hasClips={project.clips.length > 0}
+          onOpenImport={() => fileInputRef.current?.click()}
+          onNewProject={handleResetProject}
         />
 
         <div className="hidden lg:flex h-full shrink-0">
@@ -1509,6 +1637,7 @@ export default function App() {
         draggedAsset={draggedAsset}
         onDropAssetAt={addAssetToTrack}
         onClearDraggedAsset={() => setDraggedAsset(null)}
+        onOpenImport={() => fileInputRef.current?.click()}
       />
 
       <ExportModal
@@ -1660,7 +1789,7 @@ export default function App() {
               }}
               className={`min-w-[58px] h-11 rounded-lg flex flex-col items-center justify-center gap-0.5 shrink-0 px-1.5 transition-colors cursor-pointer ${
                 active
-                  ? 'bg-[#00C8B3]/15 text-[#00C8B3]'
+                  ? 'bg-[#EC4899]/18 text-[#F472B6]'
                   : 'text-[#94A3B8] hover:text-white active:bg-[#1B202C]'
               }`}
             >
@@ -1704,7 +1833,7 @@ export default function App() {
 
       {/* Non-blocking subtle studio toast (clears mobile bottom dock and Assistente Tracy) */}
       {toast && (
-        <div className="fixed bottom-[70px] lg:bottom-4 left-1/2 -translate-x-1/2 z-50 px-3.5 py-2 rounded-md bg-[#1D2430] border border-[#00C8B3]/50 text-[12px] font-medium text-white shadow-xl pointer-events-none whitespace-nowrap max-w-[90vw] truncate">
+        <div className="fixed bottom-[70px] lg:bottom-4 left-1/2 -translate-x-1/2 z-50 px-3.5 py-2 rounded-md bg-[#1D2430] border border-[#EC4899]/50 text-[12px] font-medium text-white shadow-xl pointer-events-none whitespace-nowrap max-w-[90vw] truncate">
           {toast}
         </div>
       )}

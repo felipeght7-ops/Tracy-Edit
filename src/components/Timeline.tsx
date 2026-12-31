@@ -13,6 +13,7 @@ import {
   Trash2,
   Type,
   Unlock,
+  Upload,
   Volume2,
   VolumeX,
   ZoomIn,
@@ -49,6 +50,7 @@ interface TimelineProps {
   draggedAsset: MediaAsset | null;
   onDropAssetAt: (asset: MediaAsset, trackId: string, timeSec: number) => void;
   onClearDraggedAsset: () => void;
+  onOpenImport?: () => void;
 }
 
 function isTrackCompatible(assetKind: TimelineClip['kind'], trackType: TrackType): boolean {
@@ -81,6 +83,7 @@ export function Timeline({
   draggedAsset,
   onDropAssetAt,
   onClearDraggedAsset,
+  onOpenImport,
 }: TimelineProps) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const [addTrackOpen, setAddTrackOpen] = useState(false);
@@ -219,20 +222,30 @@ export function Timeline({
 
   return (
     <section
-      className="h-[196px] sm:h-[236px] lg:h-[278px] shrink-0 bg-[#101218] border-t border-[#252A36] flex flex-col select-none overflow-hidden"
+      className="h-[39vh] min-h-[250px] max-h-[380px] sm:h-[40vh] lg:h-[278px] lg:min-h-0 lg:max-h-none shrink-0 bg-[#101218] border-t border-[#252A36] flex flex-col select-none overflow-hidden"
       onPointerMove={handleGlobalPointerMove}
       onPointerUp={handleGlobalPointerUp}
       onPointerCancel={handleGlobalPointerUp}
     >
       {/* Timeline Toolbar */}
-      <div className="h-9 shrink-0 bg-[#15181F] border-b border-[#252A36] px-3 flex items-center justify-between gap-3">
-        <div className="flex items-center gap-1">
+      <div className="h-10 shrink-0 bg-[#15181F] border-b border-[#252A36] px-2.5 sm:px-3 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-1 overflow-x-auto">
+          {onOpenImport && (
+            <button
+              onClick={onOpenImport}
+              title="Adicionar mídia / Importar"
+              className="flex items-center gap-1 px-2.5 py-1 rounded bg-[#DB2777] hover:bg-[#EC4899] text-white text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 mr-1"
+            >
+              <Upload className="w-3 h-3 stroke-[2.4]" />
+              <span>Mídia</span>
+            </button>
+          )}
           <button
             onClick={onSplitAtPlayhead}
             title="Dividir clipe no cursor (S)"
             className="flex items-center gap-1.5 px-2 py-1 rounded text-[11.5px] font-medium text-[#E2E8F0] hover:bg-[#232836] transition-colors cursor-pointer whitespace-nowrap"
           >
-            <Scissors className="w-3.5 h-3.5 text-[#00C8B3]" />
+            <Scissors className="w-3.5 h-3.5 text-[#EC4899]" />
             <span>Dividir</span>
           </button>
 
@@ -299,7 +312,7 @@ export function Timeline({
             title="Ajuste magnético (Snap)"
             className={`flex items-center gap-1 px-2 py-1 rounded text-[11px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
               snapEnabled
-                ? 'bg-[#00C8B3]/15 text-[#00C8B3]'
+                ? 'bg-[#EC4899]/18 text-[#F472B6]'
                 : 'text-[#8B95A8] hover:text-white'
             }`}
           >
@@ -374,7 +387,7 @@ export function Timeline({
                         onClick={() => onToggleTrackFlag(track.id, 'hidden')}
                         title={track.hidden ? 'Mostrar pista' : 'Ocultar pista'}
                         className={`p-1 rounded cursor-pointer ${
-                          track.hidden ? 'text-[#FF5C35]' : 'text-[#64748B] hover:text-white'
+                          track.hidden ? 'text-[#FF4D8D]' : 'text-[#64748B] hover:text-white'
                         }`}
                       >
                         {track.hidden ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
@@ -385,7 +398,7 @@ export function Timeline({
                         onClick={() => onToggleTrackFlag(track.id, 'muted')}
                         title={track.muted ? 'Ativar áudio' : 'Mutar pista'}
                         className={`p-1 rounded cursor-pointer ${
-                          track.muted ? 'text-[#FF5C35]' : 'text-[#64748B] hover:text-white'
+                          track.muted ? 'text-[#FF4D8D]' : 'text-[#64748B] hover:text-white'
                         }`}
                       >
                         {track.muted ? <VolumeX className="w-3 h-3" /> : <Volume2 className="w-3 h-3" />}
@@ -475,7 +488,7 @@ export function Timeline({
 
                     const baseBg =
                       clip.kind === 'audio'
-                        ? 'bg-[#12332F] border-[#1F6F66]'
+                        ? 'bg-[#3B1228] border-[#9D2B63]'
                         : clip.kind === 'text'
                           ? 'bg-[#362817] border-[#8A5A1E]'
                           : track.type === 'overlay'
@@ -500,7 +513,7 @@ export function Timeline({
                           (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
                         }}
                         className={`absolute rounded-[5px] border overflow-hidden cursor-grab active:cursor-grabbing group ${baseBg} ${
-                          selected ? 'ring-2 ring-[#00C8B3] border-[#00C8B3] z-10' : ''
+                          selected ? 'ring-2 ring-[#EC4899] border-[#EC4899] z-10' : ''
                         }`}
                       >
                         {/* Thumbnail strip for visual clips */}
@@ -534,7 +547,7 @@ export function Timeline({
                                   <div
                                     key={i}
                                     style={{ height: `${Math.max(12, peak * 100)}%` }}
-                                    className="flex-1 bg-[#00C8B3] rounded-t-[1px]"
+                                    className="flex-1 bg-[#EC4899] rounded-t-[1px]"
                                   />
                                 );
                               })}
@@ -553,13 +566,13 @@ export function Timeline({
                         {clip.transitionIn.type !== 'none' && (
                           <div
                             title={`Transição entrada: ${clip.transitionIn.type}`}
-                            className="absolute left-0 bottom-0 w-2 h-2 bg-[#00C8B3] rotate-45 -translate-x-1 translate-y-1 pointer-events-none"
+                            className="absolute left-0 bottom-0 w-2 h-2 bg-[#EC4899] rotate-45 -translate-x-1 translate-y-1 pointer-events-none"
                           />
                         )}
                         {clip.transitionOut.type !== 'none' && (
                           <div
                             title={`Transição saída: ${clip.transitionOut.type}`}
-                            className="absolute right-0 bottom-0 w-2 h-2 bg-[#FF5C35] rotate-45 translate-x-1 translate-y-1 pointer-events-none"
+                            className="absolute right-0 bottom-0 w-2 h-2 bg-[#FF4D8D] rotate-45 translate-x-1 translate-y-1 pointer-events-none"
                           />
                         )}
 
@@ -577,7 +590,7 @@ export function Timeline({
                                 };
                                 (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
                               }}
-                              className="absolute left-0 top-0 bottom-0 w-2 cursor-ew-resize bg-[#00C8B3]/0 group-hover:bg-[#00C8B3]/60 transition-colors z-10"
+                              className="absolute left-0 top-0 bottom-0 w-2 cursor-ew-resize bg-[#EC4899]/0 group-hover:bg-[#EC4899]/60 transition-colors z-10"
                             />
                             <div
                               onPointerDown={(e) => {
@@ -590,7 +603,7 @@ export function Timeline({
                                 };
                                 (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
                               }}
-                              className="absolute right-0 top-0 bottom-0 w-2 cursor-ew-resize bg-[#00C8B3]/0 group-hover:bg-[#00C8B3]/60 transition-colors z-10"
+                              className="absolute right-0 top-0 bottom-0 w-2 cursor-ew-resize bg-[#EC4899]/0 group-hover:bg-[#EC4899]/60 transition-colors z-10"
                             />
                           </>
                         )}
@@ -604,9 +617,9 @@ export function Timeline({
             {/* Playhead Needle */}
             <div
               style={{ left: currentTime * zoomPxPerSec }}
-              className="absolute top-0 bottom-0 w-[2px] bg-[#FF5C35] z-30 pointer-events-none"
+              className="absolute top-0 bottom-0 w-[2px] bg-[#FF4D8D] z-30 pointer-events-none"
             >
-              <div className="w-3 h-3 bg-[#FF5C35] -ml-[5px] rounded-b-[4px]" />
+              <div className="w-3 h-3 bg-[#FF4D8D] -ml-[5px] rounded-b-[4px]" />
             </div>
           </div>
         </div>

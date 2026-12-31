@@ -192,7 +192,7 @@ export function SplashScreen({ onFinish }: SplashScreenProps) {
         className="w-[340px] h-[340px] sm:w-[420px] sm:h-[420px] rounded-full absolute pointer-events-none opacity-30 blur-3xl"
         style={{
           background:
-            'radial-gradient(circle, rgba(245,185,66,0.48) 0%, rgba(0,200,179,0.14) 48%, transparent 72%)',
+            'radial-gradient(circle, rgba(245,185,66,0.42) 0%, rgba(236,72,153,0.28) 48%, transparent 72%)',
         }}
       />
 
@@ -215,7 +215,7 @@ export function SplashScreen({ onFinish }: SplashScreenProps) {
               className="h-full rounded-full transition-[width] duration-75"
               style={{
                 width: `${progress}%`,
-                background: 'linear-gradient(90deg, #F5B942 0%, #FFE08A 55%, #00C8B3 100%)',
+                background: 'linear-gradient(90deg, #F5B942 0%, #FFE08A 55%, #EC4899 100%)',
               }}
             />
           </div>

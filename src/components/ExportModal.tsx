@@ -175,7 +175,7 @@ export function ExportModal({
                   type="text"
                   value={filename}
                   onChange={(e) => setFilename(e.target.value)}
-                  className="w-full bg-[#0E1014] border border-[#252A36] focus:border-[#00C8B3] rounded-md px-3 py-2 text-[13px] text-white outline-none"
+                  className="w-full bg-[#0E1014] border border-[#252A36] focus:border-[#EC4899] rounded-md px-3 py-2 text-[13px] text-white outline-none"
                 />
               </div>
 
@@ -190,7 +190,7 @@ export function ExportModal({
                       onClick={() => setResolution(opt.id)}
                       className={`text-left px-3 py-2.5 rounded-md border transition-colors cursor-pointer ${
                         resolution === opt.id
-                          ? 'border-[#00C8B3] bg-[#00C8B3]/10 text-white'
+                          ? 'border-[#EC4899] bg-[#EC4899]/10 text-white'
                           : 'border-[#252A36] bg-[#101218] text-[#CBD5E1] hover:border-[#475569]'
                       }`}
                     >
@@ -253,7 +253,7 @@ export function ExportModal({
           {isExporting && (
             <div className="py-5 space-y-4">
               <div className="flex items-center gap-3">
-                <Loader2 className="w-5 h-5 text-[#00C8B3] animate-spin shrink-0" />
+                <Loader2 className="w-5 h-5 text-[#EC4899] animate-spin shrink-0" />
                 <div className="min-w-0 flex-1">
                   <p className="text-[13px] font-medium text-white truncate">
                     {progress.phase || 'Iniciando renderização...'}
@@ -263,14 +263,14 @@ export function ExportModal({
                     {progress.etaSeconds > 0 ? ` · ~${Math.ceil(progress.etaSeconds)}s restantes` : ''}
                   </p>
                 </div>
-                <span className="font-mono text-[14px] font-semibold text-[#00C8B3] tabular-nums">
+                <span className="font-mono text-[14px] font-semibold text-[#EC4899] tabular-nums">
                   {progress.percent}%
                 </span>
               </div>
 
               <div className="w-full h-2 rounded-full bg-[#0E1014] overflow-hidden">
                 <div
-                  className="h-full bg-[#00C8B3] transition-all duration-150"
+                  className="h-full bg-[#EC4899] transition-all duration-150"
                   style={{ width: `${progress.percent}%` }}
                 />
               </div>
@@ -283,7 +283,7 @@ export function ExportModal({
 
           {resultUrl && !isExporting && (
             <div className="py-4 space-y-3 text-center">
-              <CheckCircle2 className="w-10 h-10 text-[#00C8B3] mx-auto" />
+              <CheckCircle2 className="w-10 h-10 text-[#EC4899] mx-auto" />
               <div>
                 <p className="text-[14px] font-semibold text-white">Exportação concluída</p>
                 <p className="text-[12px] text-[#94A3B8] tabular-nums mt-0.5">
@@ -294,7 +294,7 @@ export function ExportModal({
                 <a
                   href={resultUrl}
                   download={`${filename.trim() || 'tracy-edit'}-${resolution}.${resultExt}`}
-                  className="px-4 py-2 rounded-md bg-[#00C8B3] hover:bg-[#00E0C8] text-[#081314] font-semibold text-[12.5px] inline-flex items-center gap-2"
+                  className="px-4 py-2 rounded-md bg-[#DB2777] hover:bg-[#EC4899] text-white font-semibold text-[12.5px] inline-flex items-center gap-2"
                 >
                   <Download className="w-4 h-4" />
                   Baixar novamente
@@ -346,7 +346,7 @@ export function ExportModal({
                   </button>
                   <button
                     onClick={() => void handleStart()}
-                    className="px-5 py-1.5 rounded-md bg-[#00C8B3] hover:bg-[#00E0C8] text-[#081314] font-semibold text-[12.5px] cursor-pointer inline-flex items-center gap-1.5"
+                    className="px-5 py-1.5 rounded-md bg-[#DB2777] hover:bg-[#EC4899] text-white font-semibold text-[12.5px] cursor-pointer inline-flex items-center gap-1.5"
                   >
                     <Download className="w-3.5 h-3.5 stroke-[2.4]" />
                     Iniciar {resolution.toUpperCase()}

@@ -114,7 +114,7 @@ export function InspectorPanel({
                     textStyle: c.textStyle ? { ...c.textStyle, text: e.target.value } : c.textStyle,
                   }))
                 }
-                className="w-full bg-[#0E1014] border border-[#252A36] focus:border-[#00C8B3] rounded-md px-2.5 py-2 text-[12px] text-white outline-none resize-none"
+                className="w-full bg-[#0E1014] border border-[#252A36] focus:border-[#EC4899] rounded-md px-2.5 py-2 text-[12px] text-white outline-none resize-none"
               />
 
               <div className="space-y-1">
@@ -171,7 +171,7 @@ export function InspectorPanel({
                       }
                       className={`p-1.5 rounded cursor-pointer ${
                         clip.textStyle?.align === al
-                          ? 'bg-[#232836] text-[#00C8B3]'
+                          ? 'bg-[#232836] text-[#EC4899]'
                           : 'text-[#8B95A8] hover:text-white'
                       }`}
                     >
@@ -189,7 +189,7 @@ export function InspectorPanel({
                   }
                   className={`px-2.5 py-1 rounded text-[11px] font-bold border cursor-pointer ${
                     clip.textStyle.bold
-                      ? 'border-[#00C8B3] text-[#00C8B3] bg-[#00C8B3]/10'
+                      ? 'border-[#EC4899] text-[#F472B6] bg-[#EC4899]/12'
                       : 'border-[#252A36] text-[#94A3B8]'
                   }`}
                 >
@@ -375,7 +375,7 @@ export function InspectorPanel({
                   }
                   className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded text-[11px] font-medium border cursor-pointer ${
                     clip.transform.flipX
-                      ? 'border-[#00C8B3] text-[#00C8B3] bg-[#00C8B3]/10'
+                      ? 'border-[#EC4899] text-[#F472B6] bg-[#EC4899]/12'
                       : 'border-[#252A36] text-[#94A3B8] hover:text-white'
                   }`}
                 >
@@ -387,7 +387,7 @@ export function InspectorPanel({
                   onClick={onOpenBackgroundTab}
                   className={`px-2.5 py-1.5 rounded text-[11px] font-medium border cursor-pointer ${
                     clip.bgRemoval.enabled
-                      ? 'border-[#00C8B3] text-[#00C8B3] bg-[#00C8B3]/10'
+                      ? 'border-[#EC4899] text-[#F472B6] bg-[#EC4899]/12'
                       : 'border-[#252A36] text-[#CBD5E1] hover:border-[#475569]'
                   }`}
                 >
@@ -581,7 +581,7 @@ export function InspectorPanel({
                   type="checkbox"
                   checked={Boolean(clip.kenBurns)}
                   onChange={(e) => update((c) => ({ ...c, kenBurns: e.target.checked }))}
-                  className="accent-[#00C8B3]"
+                  className="accent-[#EC4899]"
                 />
               </label>
             )}
@@ -600,7 +600,7 @@ export function InspectorPanel({
                   onChange={(e) =>
                     update((c) => ({ ...c, audio: { ...c.audio, muted: e.target.checked } }))
                   }
-                  className="accent-[#00C8B3]"
+                  className="accent-[#EC4899]"
                 />
                 Mudo
               </label>

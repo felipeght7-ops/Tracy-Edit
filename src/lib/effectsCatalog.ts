@@ -110,7 +110,7 @@ export const TEXT_PRESETS: Array<{
     color: '#FFFFFF',
     bgColor: '#0F172A',
     bgOpacity: 0.85,
-    outlineColor: '#00C8B3',
+    outlineColor: '#EC4899',
     outlineWidth: 0,
     animation: 'slide_up',
     bold: false,

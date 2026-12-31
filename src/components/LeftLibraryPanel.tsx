@@ -2,8 +2,10 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   Captions,
   Download,
+  Droplets,
   Eraser,
   Film,
+  GripVertical,
   ImagePlus,
   Layers,
   Loader2,
@@ -17,6 +19,7 @@ import {
   Type,
   Upload,
   Wand2,
+  X,
 } from 'lucide-react';
 import {
   BUILTIN_AUDIO_LIBRARY,
@@ -42,12 +45,17 @@ interface LeftLibraryPanelProps {
   assets: MediaAsset[];
   onImportFiles: (files: FileList | File[]) => void;
   onAddAssetToTimeline: (asset: MediaAsset) => void;
+  onDeleteAsset: (assetId: string) => void;
   onDragAssetStart: (asset: MediaAsset) => void;
   onAddTextPreset: (presetIndex: number) => void;
   selectedClip: TimelineClip | null;
   onApplyEffect: (effect: EffectPresetId) => void;
   onSetEffectIntensity: (val: number) => void;
   onApplyTransition: (side: 'in' | 'out', type: TransitionId, duration: number) => void;
+  onDragTransitionStart: (type: TransitionId, duration: number) => void;
+  onDragTransitionEnd?: () => void;
+  pendingTransition?: { type: TransitionId; duration: number } | null;
+  onSelectPendingTransition?: (t: { type: TransitionId; duration: number } | null) => void;
   onUpdateBgRemoval: (patch: Partial<TimelineClip['bgRemoval']>) => void;
   bgSegmenterState: SegmenterState;
   onEnsureSegmenter: () => void;
@@ -85,12 +93,17 @@ export function LeftLibraryPanel({
   assets,
   onImportFiles,
   onAddAssetToTimeline,
+  onDeleteAsset,
   onDragAssetStart,
   onAddTextPreset,
   selectedClip,
   onApplyEffect,
   onSetEffectIntensity,
   onApplyTransition,
+  onDragTransitionStart,
+  onDragTransitionEnd,
+  pendingTransition,
+  onSelectPendingTransition,
   onUpdateBgRemoval,
   bgSegmenterState,
   onEnsureSegmenter,
@@ -116,6 +129,7 @@ export function LeftLibraryPanel({
   const previewPlayerRef = useRef<HTMLAudioElement | null>(null);
   const [transSide, setTransSide] = useState<'in' | 'out'>('in');
   const [transDuration, setTransDuration] = useState(0.5);
+  const [hoveredTransId, setHoveredTransId] = useState<TransitionId>('dissolve');
   const [effectCategory, setEffectCategory] = useState<'Todos' | 'Cinema' | 'Cor' | 'Estilizado'>('Todos');
   const [captionLang, setCaptionLang] = useState('pt-BR');
   const srtInputRef = useRef<HTMLInputElement | null>(null);
@@ -219,20 +233,6 @@ export function LeftLibraryPanel({
             : 'w-[290px] xl:w-[316px] shrink-0 flex flex-col h-full overflow-hidden'
         }
       >
-        <input
-          ref={fileInputRef}
-          type="file"
-          multiple
-          accept="video/*,audio/*,image/*"
-          className="hidden"
-          onChange={(e) => {
-            if (e.target.files && e.target.files.length > 0) {
-              onImportFiles(e.target.files);
-              e.target.value = '';
-            }
-          }}
-        />
-
         {/* Panel Heading */}
         <div className="h-11 px-4 border-b border-[#252A36] flex items-center justify-between shrink-0">
           <h2 className="text-[13px] font-semibold text-white">
@@ -327,22 +327,41 @@ export function LeftLibraryPanel({
                         />
                       )}
                       <button
-                        onClick={() => onAddAssetToTimeline(asset)}
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onDeleteAsset(asset.id);
+                        }}
+                        title="Excluir esta mídia"
+                        aria-label={`Excluir ${asset.name}`}
+                        className="absolute top-1.5 right-1.5 w-6 h-6 rounded bg-[#0E1014]/85 hover:bg-[#DC2626] border border-white/15 text-white flex items-center justify-center opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-all cursor-pointer z-10"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onAddAssetToTimeline(asset);
+                        }}
                         title="Adicionar à timeline"
-                        className="absolute bottom-1.5 right-1.5 w-6 h-6 rounded bg-[#DB2777] text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
+                        aria-label={`Adicionar ${asset.name} à timeline`}
+                        className="absolute bottom-1.5 right-1.5 w-6 h-6 rounded bg-[#DB2777] hover:bg-[#EC4899] text-white flex items-center justify-center opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-all cursor-pointer z-10"
                       >
                         <Plus className="w-4 h-4 stroke-[2.5]" />
                       </button>
                     </div>
-                    <div className="px-2 py-1.5">
-                      <p className="text-[11px] font-medium text-[#E2E8F0] truncate">
-                        {asset.name}
-                      </p>
-                      <p className="text-[10px] text-[#64748B] tabular-nums">
-                        {asset.kind === 'video' ? 'Vídeo' : asset.kind === 'image' ? 'Imagem' : 'Áudio'}
-                        <span className="mx-1">·</span>
-                        {formatTimecode(asset.duration).slice(0, 5)}
-                      </p>
+                    <div className="px-2 py-1.5 flex items-center justify-between gap-1">
+                      <div className="min-w-0 flex-1">
+                        <p className="text-[11px] font-medium text-[#E2E8F0] truncate">
+                          {asset.name}
+                        </p>
+                        <p className="text-[10px] text-[#64748B] tabular-nums">
+                          {asset.kind === 'video' ? 'Vídeo' : asset.kind === 'image' ? 'Imagem' : 'Áudio'}
+                          <span className="mx-1">·</span>
+                          {formatTimecode(asset.duration).slice(0, 5)}
+                        </p>
+                      </div>
                     </div>
                   </div>
                 ))}
@@ -695,95 +714,299 @@ export function LeftLibraryPanel({
           )}
 
           {/* ==================== TRANSIÇÕES ==================== */}
-          {activeTab === 'transitions' && (
-            <div className="space-y-3">
-              {!isVisualSelected && (
-                <p className="text-[11.5px] text-[#94A3B8] bg-[#101218] border border-[#252A36] rounded-md px-3 py-2">
-                  Selecione um clipe de vídeo ou imagem na timeline para aplicar transições.
-                </p>
-              )}
-
-              <div className="flex items-center gap-1 p-0.5 bg-[#0E1014] rounded-md">
-                <button
-                  onClick={() => setTransSide('in')}
-                  className={`flex-1 py-1.5 text-[11.5px] font-medium rounded cursor-pointer transition-colors ${
-                    transSide === 'in'
-                      ? 'bg-[#232836] text-[#EC4899]'
-                      : 'text-[#8B95A8] hover:text-white'
-                  }`}
-                >
-                  Entrada
-                </button>
-                <button
-                  onClick={() => setTransSide('out')}
-                  className={`flex-1 py-1.5 text-[11.5px] font-medium rounded cursor-pointer transition-colors ${
-                    transSide === 'out'
-                      ? 'bg-[#232836] text-[#EC4899]'
-                      : 'text-[#8B95A8] hover:text-white'
-                  }`}
-                >
-                  Saída
-                </button>
-              </div>
-
-              <div className="space-y-1.5 bg-[#101218] border border-[#252A36] rounded-md p-2.5">
-                <div className="flex justify-between text-[11px]">
-                  <span className="text-[#CBD5E1]">Duração da transição</span>
-                  <span className="font-mono tabular-nums text-[#EC4899]">
-                    {transDuration.toFixed(2)}s
+          {activeTab === 'transitions' && (() => {
+            const previewMeta =
+              TRANSITIONS_CATALOG.find((t) => t.id === (pendingTransition?.type ?? hoveredTransId)) ??
+              TRANSITIONS_CATALOG[1];
+            const renderAnimatedStage = (id: TransitionId, compact: boolean) => (
+              <div
+                className={`relative w-full overflow-hidden ${compact ? 'h-12' : 'h-20 rounded-md border border-[#252A36]'}`}
+              >
+                {/* Cena A (fundo) */}
+                <div className="absolute inset-0 bg-gradient-to-br from-[#831843] via-[#BE185D] to-[#F5B942]/80 flex items-center justify-center">
+                  <span className={`font-display font-extrabold tracking-widest text-white/90 ${compact ? 'text-[10px]' : 'text-[12px]'}`}>
+                    CENA 1
                   </span>
                 </div>
-                <input
-                  type="range"
-                  min={0.15}
-                  max={2.0}
-                  step={0.05}
-                  value={transDuration}
-                  onChange={(e) => setTransDuration(Number(e.target.value))}
-                  className="studio-slider"
-                />
+                {/* Cena B (entrando com animação real) */}
+                <div
+                  className={`absolute inset-0 bg-gradient-to-br from-[#0F172A] via-[#312E81] to-[#EC4899] flex items-center justify-center tr-anim-${id}`}
+                >
+                  <span className={`font-display font-extrabold tracking-widest text-white/95 ${compact ? 'text-[10px]' : 'text-[12px]'}`}>
+                    CENA 2
+                  </span>
+                </div>
+                {(id === 'fade_black' || id === 'fade_white' || id === 'flash') && (
+                  <div className={`absolute inset-0 pointer-events-none tr-overlay-${id}`} />
+                )}
               </div>
+            );
 
-              <div className="grid grid-cols-2 gap-2">
-                {TRANSITIONS_CATALOG.map((tr) => {
-                  const current = isVisualSelected
-                    ? transSide === 'in'
-                      ? selectedClip.transitionIn.type
-                      : selectedClip.transitionOut.type
-                    : null;
-                  const active = current === tr.id;
-                  return (
+            return (
+              <div className="space-y-2.5">
+                {/* Live Featured Preview Box */}
+                <div className="bg-[#101218] border border-[#252A36] rounded-lg p-2.5 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-semibold text-[#F472B6] truncate">
+                      Prévia: {previewMeta.name}
+                    </span>
+                    <span className="text-[10px] text-[#94A3B8] tabular-nums shrink-0">
+                      {transDuration.toFixed(2)}s
+                    </span>
+                  </div>
+                  {renderAnimatedStage(previewMeta.id, false)}
+                  <p className="text-[10.5px] text-[#94A3B8] leading-snug">
+                    {previewMeta.description} — <span className="text-[#E2E8F0]">arraste para o corte</span> entre dois clipes na timeline.
+                  </p>
+                </div>
+
+                {pendingTransition && (
+                  <div className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-md bg-[#EC4899]/18 border border-[#EC4899]/60 text-[11px] text-[#FCE7F3]">
+                    <span className="truncate">
+                      Toque em um corte <strong className="text-white">[+]</strong> na linha do tempo
+                    </span>
                     <button
-                      key={tr.id}
-                      onClick={() => onApplyTransition(transSide, tr.id, transDuration)}
-                      className={`text-left rounded-md overflow-hidden border transition-colors cursor-pointer ${
-                        active
-                          ? 'border-[#EC4899] bg-[#2C1624]'
-                          : 'border-[#252A36] bg-[#101218] hover:border-[#475569]'
-                      }`}
+                      type="button"
+                      onClick={() => onSelectPendingTransition?.(null)}
+                      className="p-0.5 rounded hover:bg-white/10 text-white shrink-0 cursor-pointer"
+                      title="Cancelar seleção"
                     >
-                      <div className="h-11 w-full" style={{ background: tr.swatch }} />
-                      <div className="px-2 py-1.5">
-                        <p className="text-[11px] font-medium text-[#E2E8F0] truncate">
-                          {tr.name}
-                        </p>
-                      </div>
+                      <X className="w-3.5 h-3.5" />
                     </button>
-                  );
-                })}
+                  </div>
+                )}
+
+                <div className="flex items-center gap-1 p-0.5 bg-[#0E1014] rounded-md">
+                  <button
+                    onClick={() => setTransSide('in')}
+                    className={`flex-1 py-1.5 text-[11.5px] font-medium rounded cursor-pointer transition-colors ${
+                      transSide === 'in'
+                        ? 'bg-[#232836] text-[#EC4899]'
+                        : 'text-[#8B95A8] hover:text-white'
+                    }`}
+                  >
+                    Entrada
+                  </button>
+                  <button
+                    onClick={() => setTransSide('out')}
+                    className={`flex-1 py-1.5 text-[11.5px] font-medium rounded cursor-pointer transition-colors ${
+                      transSide === 'out'
+                        ? 'bg-[#232836] text-[#EC4899]'
+                        : 'text-[#8B95A8] hover:text-white'
+                    }`}
+                  >
+                    Saída
+                  </button>
+                </div>
+
+                <div className="space-y-1.5 bg-[#101218] border border-[#252A36] rounded-md p-2.5">
+                  <div className="flex justify-between text-[11px]">
+                    <span className="text-[#CBD5E1]">Duração da transição</span>
+                    <span className="font-mono tabular-nums text-[#EC4899]">
+                      {transDuration.toFixed(2)}s
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0.15}
+                    max={2.0}
+                    step={0.05}
+                    value={transDuration}
+                    onChange={(e) => setTransDuration(Number(e.target.value))}
+                    className="studio-slider"
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  {TRANSITIONS_CATALOG.map((tr) => {
+                    const current = isVisualSelected
+                      ? transSide === 'in'
+                        ? selectedClip.transitionIn.type
+                        : selectedClip.transitionOut.type
+                      : null;
+                    const active = current === tr.id || pendingTransition?.type === tr.id;
+                    return (
+                      <div
+                        key={tr.id}
+                        draggable
+                        onMouseEnter={() => setHoveredTransId(tr.id)}
+                        onDragStart={(e) => {
+                          e.dataTransfer.setData('text/plain', tr.id);
+                          e.dataTransfer.effectAllowed = 'copy';
+                          setHoveredTransId(tr.id);
+                          onDragTransitionStart(tr.id, transDuration);
+                        }}
+                        onDragEnd={() => onDragTransitionEnd?.()}
+                        onClick={() => {
+                          setHoveredTransId(tr.id);
+                          onSelectPendingTransition?.({ type: tr.id, duration: transDuration });
+                          if (isVisualSelected) {
+                            onApplyTransition(transSide, tr.id, transDuration);
+                          }
+                        }}
+                        role="button"
+                        tabIndex={0}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            setHoveredTransId(tr.id);
+                            onSelectPendingTransition?.({ type: tr.id, duration: transDuration });
+                            if (isVisualSelected) {
+                              onApplyTransition(transSide, tr.id, transDuration);
+                            }
+                          }
+                        }}
+                        className={`text-left rounded-md overflow-hidden border transition-all cursor-grab active:cursor-grabbing group ${
+                          active
+                            ? 'border-[#EC4899] bg-[#2C1624] ring-1 ring-[#EC4899]/50'
+                            : 'border-[#252A36] bg-[#101218] hover:border-[#EC4899]/60'
+                        }`}
+                      >
+                        <div className="relative">
+                          {renderAnimatedStage(tr.id, true)}
+                          <span
+                            title="Arraste para o corte"
+                            className="absolute top-1 right-1 w-5 h-5 rounded bg-black/55 text-white/80 flex items-center justify-center pointer-events-none"
+                          >
+                            <GripVertical className="w-3 h-3" />
+                          </span>
+                        </div>
+                        <div className="px-2 py-1.5 flex items-center justify-between gap-1">
+                          <p className="text-[11px] font-medium text-[#E2E8F0] truncate">
+                            {tr.name}
+                          </p>
+                          <span className="text-[9px] font-medium text-[#F472B6] shrink-0 opacity-80 group-hover:opacity-100">
+                            Arraste
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
-            </div>
-          )}
+            );
+          })()}
 
           {/* ==================== REMOVER FUNDO ==================== */}
           {activeTab === 'background' && (
             <div className="space-y-3">
               {!isVisualSelected ? (
                 <p className="text-[11.5px] text-[#94A3B8] bg-[#101218] border border-[#252A36] rounded-md px-3 py-2.5 leading-relaxed">
-                  Selecione um clipe de vídeo ou imagem (como o clipe &ldquo;Apresentador&rdquo; na pista V2) para remover o fundo em tempo real via GPU.
+                  Adicione um vídeo ou imagem na linha do tempo para remover o fundo automaticamente e escolher <strong className="text-white">Desfoque</strong> ou <strong className="text-white">Tela verde</strong>.
                 </p>
               ) : (
                 <>
+                  {/* Quick One-Tap Presets: Sem fundo, Desfoque, Tela verde, Imagem */}
+                  <div className="space-y-1.5">
+                    <p className="text-[11px] font-semibold text-[#F472B6]">
+                      Escolha rápida do fundo
+                    </p>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onEnsureSegmenter();
+                          onUpdateBgRemoval({
+                            enabled: true,
+                            mode: 'smart',
+                            replaceMode: 'transparent',
+                          });
+                        }}
+                        className={`p-2.5 rounded-lg border text-left transition-all cursor-pointer flex items-center gap-2 ${
+                          selectedClip.bgRemoval.enabled &&
+                          selectedClip.bgRemoval.replaceMode === 'transparent'
+                            ? 'border-[#EC4899] bg-[#2C1624] text-white ring-1 ring-[#EC4899]/50'
+                            : 'border-[#252A36] bg-[#101218] text-[#CBD5E1] hover:border-[#EC4899]/60'
+                        }`}
+                      >
+                        <div className="w-8 h-8 rounded checkerboard-bg border border-white/15 shrink-0 flex items-center justify-center">
+                          <Eraser className="w-4 h-4 text-[#F472B6]" />
+                        </div>
+                        <div className="min-w-0">
+                          <p className="text-[11.5px] font-semibold leading-tight truncate">Sem fundo</p>
+                          <p className="text-[9.5px] text-[#94A3B8] truncate">Transparente</p>
+                        </div>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onEnsureSegmenter();
+                          onUpdateBgRemoval({
+                            enabled: true,
+                            mode: 'smart',
+                            replaceMode: 'blur',
+                          });
+                        }}
+                        className={`p-2.5 rounded-lg border text-left transition-all cursor-pointer flex items-center gap-2 ${
+                          selectedClip.bgRemoval.enabled &&
+                          selectedClip.bgRemoval.replaceMode === 'blur'
+                            ? 'border-[#EC4899] bg-[#2C1624] text-white ring-1 ring-[#EC4899]/50'
+                            : 'border-[#252A36] bg-[#101218] text-[#CBD5E1] hover:border-[#EC4899]/60'
+                        }`}
+                      >
+                        <div className="w-8 h-8 rounded bg-gradient-to-br from-[#EC4899]/50 to-[#312E81]/80 backdrop-blur-sm border border-white/15 shrink-0 flex items-center justify-center">
+                          <Droplets className="w-4 h-4 text-white" />
+                        </div>
+                        <div className="min-w-0">
+                          <p className="text-[11.5px] font-semibold leading-tight truncate">Desfoque</p>
+                          <p className="text-[9.5px] text-[#94A3B8] truncate">Fundo blur</p>
+                        </div>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onEnsureSegmenter();
+                          onUpdateBgRemoval({
+                            enabled: true,
+                            mode: 'smart',
+                            replaceMode: 'color',
+                            replaceColor: '#00cc44',
+                          });
+                        }}
+                        className={`p-2.5 rounded-lg border text-left transition-all cursor-pointer flex items-center gap-2 ${
+                          selectedClip.bgRemoval.enabled &&
+                          selectedClip.bgRemoval.replaceMode === 'color' &&
+                          (selectedClip.bgRemoval.replaceColor || '').toLowerCase() === '#00cc44'
+                            ? 'border-[#22C55E] bg-[#0F2A1A] text-white ring-1 ring-[#22C55E]/60'
+                            : 'border-[#252A36] bg-[#101218] text-[#CBD5E1] hover:border-[#22C55E]/70'
+                        }`}
+                      >
+                        <div className="w-8 h-8 rounded bg-[#00cc44] border border-white/20 shrink-0 shadow-inner" />
+                        <div className="min-w-0">
+                          <p className="text-[11.5px] font-semibold leading-tight truncate">Tela verde</p>
+                          <p className="text-[9.5px] text-[#94A3B8] truncate">Chroma verde</p>
+                        </div>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onEnsureSegmenter();
+                          onUpdateBgRemoval({
+                            enabled: true,
+                            mode: 'smart',
+                            replaceMode: 'image',
+                          });
+                        }}
+                        className={`p-2.5 rounded-lg border text-left transition-all cursor-pointer flex items-center gap-2 ${
+                          selectedClip.bgRemoval.enabled &&
+                          selectedClip.bgRemoval.replaceMode === 'image'
+                            ? 'border-[#EC4899] bg-[#2C1624] text-white ring-1 ring-[#EC4899]/50'
+                            : 'border-[#252A36] bg-[#101218] text-[#CBD5E1] hover:border-[#EC4899]/60'
+                        }`}
+                      >
+                        <div className="w-8 h-8 rounded bg-[#1B2230] border border-white/15 shrink-0 flex items-center justify-center">
+                          <ImagePlus className="w-4 h-4 text-[#F472B6]" />
+                        </div>
+                        <div className="min-w-0">
+                          <p className="text-[11.5px] font-semibold leading-tight truncate">Imagem</p>
+                          <p className="text-[9.5px] text-[#94A3B8] truncate">Trocar cena</p>
+                        </div>
+                      </button>
+                    </div>
+                  </div>
                   <div className="flex items-center justify-between bg-[#101218] border border-[#252A36] rounded-md p-3">
                     <div>
                       <p className="text-[12.5px] font-semibold text-white">

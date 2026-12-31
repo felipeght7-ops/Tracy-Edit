@@ -674,7 +674,11 @@ export class WebGLVideoCompositor {
   ) {
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.tex);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, el);
+    try {
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, el);
+    } catch {
+      return;
+    }
     gl.uniform1i(this.uniforms.get('u_tex')!, 0);
 
     const hasMask = Boolean(opts?.maskCanvas);

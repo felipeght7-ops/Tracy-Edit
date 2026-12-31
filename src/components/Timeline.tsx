@@ -16,6 +16,7 @@ import {
   Upload,
   Volume2,
   VolumeX,
+  X,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
@@ -24,6 +25,7 @@ import type {
   TimelineClip,
   TimelineTrack,
   TrackType,
+  TransitionId,
 } from '../types/editor';
 
 interface TimelineProps {
@@ -50,6 +52,14 @@ interface TimelineProps {
   draggedAsset: MediaAsset | null;
   onDropAssetAt: (asset: MediaAsset, trackId: string, timeSec: number) => void;
   onClearDraggedAsset: () => void;
+  draggedTransition: { type: TransitionId; duration: number } | null;
+  onDropTransitionOnCut: (
+    type: TransitionId,
+    duration: number,
+    leftClipId: string | null,
+    rightClipId: string | null
+  ) => void;
+  onClearDraggedTransition: () => void;
   onOpenImport?: () => void;
 }
 
@@ -83,10 +93,14 @@ export function Timeline({
   draggedAsset,
   onDropAssetAt,
   onClearDraggedAsset,
+  draggedTransition,
+  onDropTransitionOnCut,
+  onClearDraggedTransition,
   onOpenImport,
 }: TimelineProps) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const [addTrackOpen, setAddTrackOpen] = useState(false);
+  const [hoveredCutKey, setHoveredCutKey] = useState<string | null>(null);
 
   const interactionRef = useRef<
     | {
@@ -306,7 +320,21 @@ export function Timeline({
         </div>
 
         {/* Right: Snap & Zoom */}
-        <div className="flex items-center gap-2.5 shrink-0">
+        <div className="flex items-center gap-2 shrink-0">
+          {draggedTransition && (
+            <div className="flex items-center gap-1 px-2 py-1 rounded bg-[#EC4899]/22 border border-[#EC4899]/60 text-[10px] sm:text-[10.5px] font-medium text-[#FCE7F3] whitespace-nowrap">
+              <span className="hidden sm:inline">Solte ou toque no corte [+]</span>
+              <span className="sm:hidden">Toque no [+]</span>
+              <button
+                type="button"
+                onClick={onClearDraggedTransition}
+                className="hover:text-white cursor-pointer"
+                title="Cancelar transição"
+              >
+                <X className="w-3 h-3" />
+              </button>
+            </div>
+          )}
           <button
             onClick={onToggleSnap}
             title="Ajuste magnético (Snap)"
@@ -610,6 +638,127 @@ export function Timeline({
                       </div>
                     );
                   })}
+
+                  {/* Interactive Cut-Point Transition Drop Zones */}
+                  {(track.type === 'video' || track.type === 'overlay') &&
+                    !track.locked &&
+                    (() => {
+                      const sorted = [...trackClips].sort((a, b) => a.start - b.start);
+                      const seams: Array<{
+                        key: string;
+                        xPx: number;
+                        leftClipId: string | null;
+                        rightClipId: string | null;
+                        hasTransition: boolean;
+                      }> = [];
+
+                      for (let i = 0; i < sorted.length; i++) {
+                        const cur = sorted[i];
+                        const prev = i > 0 ? sorted[i - 1] : null;
+                        const next = i < sorted.length - 1 ? sorted[i + 1] : null;
+
+                        // Adjacent seam between prev and cur
+                        if (prev && Math.abs(prev.start + prev.duration - cur.start) < 0.45) {
+                          const mid = (prev.start + prev.duration + cur.start) / 2;
+                          seams.push({
+                            key: `seam-${prev.id}-${cur.id}`,
+                            xPx: mid * zoomPxPerSec,
+                            leftClipId: prev.id,
+                            rightClipId: cur.id,
+                            hasTransition:
+                              prev.transitionOut.type !== 'none' ||
+                              cur.transitionIn.type !== 'none',
+                          });
+                        } else if (draggedTransition) {
+                          // Intro drop spot when dragging/arming a transition
+                          seams.push({
+                            key: `in-${cur.id}`,
+                            xPx: cur.start * zoomPxPerSec,
+                            leftClipId: null,
+                            rightClipId: cur.id,
+                            hasTransition: cur.transitionIn.type !== 'none',
+                          });
+                        }
+
+                        // Outro drop spot when dragging/arming a transition
+                        const hasNextSeam =
+                          next && Math.abs(cur.start + cur.duration - next.start) < 0.45;
+                        if (draggedTransition && !hasNextSeam) {
+                          seams.push({
+                            key: `out-${cur.id}`,
+                            xPx: (cur.start + cur.duration) * zoomPxPerSec,
+                            leftClipId: cur.id,
+                            rightClipId: null,
+                            hasTransition: cur.transitionOut.type !== 'none',
+                          });
+                        }
+                      }
+
+                      return seams.map((seam) => {
+                        const isHovered = hoveredCutKey === seam.key;
+                        return (
+                          <button
+                            key={seam.key}
+                            type="button"
+                            style={{ left: seam.xPx, top: '50%' }}
+                            onDragOver={(e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              setHoveredCutKey(seam.key);
+                            }}
+                            onDragLeave={() => {
+                              setHoveredCutKey((prev) => (prev === seam.key ? null : prev));
+                            }}
+                            onDrop={(e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              setHoveredCutKey(null);
+                              const droppedType =
+                                (e.dataTransfer.getData('text/plain') as TransitionId) ||
+                                draggedTransition?.type;
+                              if (droppedType) {
+                                onDropTransitionOnCut(
+                                  droppedType,
+                                  draggedTransition?.duration ?? 0.5,
+                                  seam.leftClipId,
+                                  seam.rightClipId
+                                );
+                              }
+                            }}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              if (draggedTransition) {
+                                onDropTransitionOnCut(
+                                  draggedTransition.type,
+                                  draggedTransition.duration,
+                                  seam.leftClipId,
+                                  seam.rightClipId
+                                );
+                              }
+                            }}
+                            title={
+                              draggedTransition
+                                ? 'Solte ou clique para aplicar transição neste corte'
+                                : seam.hasTransition
+                                  ? 'Transição aplicada (arraste outra para substituir)'
+                                  : 'Arraste uma transição para este corte'
+                            }
+                            aria-label="Aplicar transição neste corte"
+                            className={`absolute z-20 -translate-x-1/2 -translate-y-1/2 flex items-center justify-center rounded-md border transition-all cursor-pointer ${
+                              draggedTransition
+                                ? `w-7 h-7 bg-[#DB2777] border-white text-white ${
+                                    isHovered ? 'scale-125 bg-[#EC4899]' : 'tr-cut-pulse'
+                                  }`
+                                : seam.hasTransition
+                                  ? 'w-5 h-5 bg-[#EC4899] border-white/80 text-white shadow-md hover:scale-115'
+                                  : 'w-5 h-5 bg-[#1B1F28]/90 border-[#EC4899]/55 text-[#F472B6] hover:bg-[#DB2777] hover:text-white hover:scale-110'
+                            }`}
+                          >
+                            <Plus className={`${draggedTransition ? 'w-4 h-4' : 'w-3 h-3'} stroke-[2.8]`} />
+                          </button>
+                        );
+                      });
+                    })()}
                 </div>
               );
             })}

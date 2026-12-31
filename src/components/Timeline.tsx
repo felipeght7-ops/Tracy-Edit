@@ -99,6 +99,7 @@ export function Timeline({
   onOpenImport,
 }: TimelineProps) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  const pinchZoomRef = useRef<{ startDist: number; startZoom: number } | null>(null);
   const [addTrackOpen, setAddTrackOpen] = useState(false);
   const [hoveredCutKey, setHoveredCutKey] = useState<string | null>(null);
 
@@ -234,15 +235,42 @@ export function Timeline({
     }
   };
 
+  const handleTouchStartZoom = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (e.touches.length === 2) {
+      const dist = Math.hypot(
+        e.touches[1].clientX - e.touches[0].clientX,
+        e.touches[1].clientY - e.touches[0].clientY
+      );
+      pinchZoomRef.current = { startDist: dist, startZoom: zoomPxPerSec };
+    }
+  };
+
+  const handleTouchMoveZoom = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (e.touches.length === 2 && pinchZoomRef.current) {
+      const dist = Math.hypot(
+        e.touches[1].clientX - e.touches[0].clientX,
+        e.touches[1].clientY - e.touches[0].clientY
+      );
+      if (pinchZoomRef.current.startDist > 12) {
+        const nextZoom = pinchZoomRef.current.startZoom * (dist / pinchZoomRef.current.startDist);
+        onChangeZoom(Math.max(18, Math.min(200, nextZoom)));
+      }
+    }
+  };
+
+  const handleTouchEndZoom = () => {
+    pinchZoomRef.current = null;
+  };
+
   return (
     <section
-      className="h-[39vh] min-h-[250px] max-h-[380px] sm:h-[40vh] lg:h-[278px] lg:min-h-0 lg:max-h-none shrink-0 bg-[#101218] border-t border-[#252A36] flex flex-col select-none overflow-hidden"
+      className="h-[34vh] min-h-[215px] max-h-[340px] sm:h-[36vh] lg:h-[278px] lg:min-h-0 lg:max-h-none shrink-0 bg-[#101010] lg:bg-[#101218] border-t border-white/10 lg:border-[#252A36] flex flex-col select-none overflow-hidden"
       onPointerMove={handleGlobalPointerMove}
       onPointerUp={handleGlobalPointerUp}
       onPointerCancel={handleGlobalPointerUp}
     >
       {/* Timeline Toolbar */}
-      <div className="h-10 shrink-0 bg-[#15181F] border-b border-[#252A36] px-2.5 sm:px-3 flex items-center justify-between gap-2">
+      <div className="h-9 lg:h-10 shrink-0 bg-[#101010] lg:bg-[#15181F] border-b border-white/10 lg:border-[#252A36] px-2.5 sm:px-3 flex items-center justify-between gap-2">
         <div className="flex items-center gap-1 overflow-x-auto">
           {onOpenImport && (
             <button
@@ -404,8 +432,19 @@ export function Timeline({
                   className="border-b border-[#202530] px-2.5 flex flex-col justify-center gap-1"
                 >
                   <div className="flex items-center gap-1.5 min-w-0">
+                    <span
+                      className={`w-1.5 h-3.5 rounded-full shrink-0 ${
+                        track.type === 'text'
+                          ? 'bg-amber-400'
+                          : track.type === 'audio'
+                            ? 'bg-pink-500'
+                            : track.type === 'overlay'
+                              ? 'bg-sky-400'
+                              : 'bg-emerald-400'
+                      }`}
+                    />
                     <Icon className="w-3 h-3 text-[#8B95A8] shrink-0" />
-                    <span className="text-[11px] font-medium text-[#CBD5E1] truncate">
+                    <span className="text-[10.5px] sm:text-[11px] font-medium text-[#CBD5E1] truncate">
                       {track.name}
                     </span>
                   </div>
@@ -452,7 +491,11 @@ export function Timeline({
         <div
           ref={scrollRef}
           onWheel={handleWheelZoom}
-          className="flex-1 overflow-x-auto overflow-y-auto relative bg-[#0D0F14]"
+          onTouchStart={handleTouchStartZoom}
+          onTouchMove={handleTouchMoveZoom}
+          onTouchEnd={handleTouchEndZoom}
+          onTouchCancel={handleTouchEndZoom}
+          className="flex-1 overflow-x-auto overflow-y-auto relative bg-[#0A0A0C] lg:bg-[#0D0F14]"
           onClick={(e) => {
             if (e.target === e.currentTarget) onSelectClip(null);
           }}
@@ -759,16 +802,36 @@ export function Timeline({
                         );
                       });
                     })()}
+
+                  {/* Quick + add media button at the end of the main video track */}
+                  {track.type === 'video' && onOpenImport && !track.locked && (() => {
+                    const endSec = trackClips.reduce((m, c) => Math.max(m, c.start + c.duration), 0);
+                    return (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onOpenImport();
+                        }}
+                        style={{ left: endSec * zoomPxPerSec + 10, top: '50%' }}
+                        title="Adicionar novo vídeo ou foto"
+                        aria-label="Adicionar novo vídeo ou foto"
+                        className="absolute -translate-y-1/2 w-8 h-8 rounded-lg bg-white/10 hover:bg-[#EC4899] border border-white/25 text-white flex items-center justify-center transition-colors cursor-pointer z-10"
+                      >
+                        <Plus className="w-4 h-4 stroke-[2.6]" />
+                      </button>
+                    );
+                  })()}
                 </div>
               );
             })}
 
-            {/* Playhead Needle */}
+            {/* Playhead Needle (crisp white on mobile like InShot, pink on desktop) */}
             <div
               style={{ left: currentTime * zoomPxPerSec }}
-              className="absolute top-0 bottom-0 w-[2px] bg-[#FF4D8D] z-30 pointer-events-none"
+              className="absolute top-0 bottom-0 w-[2px] bg-white lg:bg-[#FF4D8D] z-30 pointer-events-none shadow-[0_0_8px_rgba(255,255,255,0.65)] lg:shadow-none"
             >
-              <div className="w-3 h-3 bg-[#FF4D8D] -ml-[5px] rounded-b-[4px]" />
+              <div className="w-2.5 h-2.5 bg-white lg:bg-[#FF4D8D] -ml-[4px] rounded-b-[4px]" />
             </div>
           </div>
         </div>

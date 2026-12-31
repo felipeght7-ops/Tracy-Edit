@@ -1,22 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  Captions,
-  Eraser,
-  Film,
-  Layers,
-  Music,
-  RectangleHorizontal,
-  Save,
-  SlidersHorizontal,
-  Sparkles,
-  Type,
-  Upload,
-  X,
-} from 'lucide-react';
 import { ExportModal } from './components/ExportModal';
 import { HomeScreen } from './components/HomeScreen';
 import { InspectorPanel } from './components/InspectorPanel';
 import { LeftLibraryPanel } from './components/LeftLibraryPanel';
+import { MobileEditorDock } from './components/MobileEditorDock';
 import { PhotoEditor } from './components/PhotoEditor';
 import { PreviewViewport } from './components/PreviewViewport';
 import { SplashScreen } from './components/SplashScreen';
@@ -225,7 +212,6 @@ export default function App() {
   const [appView, setAppView] = useState<'home' | 'editor' | 'photo'>('home');
   const [savedProjects, setSavedProjects] = useState<SavedProjectMeta[]>(() => listSavedProjects());
   const [studioSettings, setStudioSettings] = useState<StudioSettings>(() => loadStudioSettings());
-  const [mobileSheet, setMobileSheet] = useState<LeftTabId | 'inspector' | null>(null);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const compositorRef = useRef<WebGLVideoCompositor | null>(null);
@@ -233,6 +219,8 @@ export default function App() {
   const mediaElementsRef = useRef<Map<string, HTMLVideoElement | HTMLImageElement>>(new Map());
   const hiddenMediaHostRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const replaceInputRef = useRef<HTMLInputElement | null>(null);
+  const replaceTargetClipIdRef = useRef<string | null>(null);
 
   const playheadRef = useRef(currentTime);
   playheadRef.current = currentTime;
@@ -830,10 +818,6 @@ export default function App() {
             setCurrentTime(chosen.start);
           }
         }
-        // Close mobile library sheet so the user immediately sees the clip ready on the timeline
-        if (typeof window !== 'undefined' && window.innerWidth < 1024) {
-          setMobileSheet(null);
-        }
         showToast(
           addedCount === 1
             ? 'Mídia adicionada na linha do tempo!'
@@ -957,6 +941,137 @@ export default function App() {
       setSelectedClipId(newClip.id);
     },
     [pushHistory]
+  );
+
+  const handleAddSticker = useCallback(
+    (emoji: string) => {
+      const p = projectRef.current;
+      const textTrack = p.tracks.find((t) => t.type === 'text');
+      if (!textTrack) return;
+      const newClip: TimelineClip = {
+        id: uid('stk'),
+        trackId: textTrack.id,
+        kind: 'text',
+        name: `Adesivo ${emoji}`,
+        start: playheadRef.current,
+        duration: 3.0,
+        sourceStart: 0,
+        sourceDuration: 30,
+        speed: 1,
+        transform: createDefaultTransform(),
+        color: createDefaultColor(),
+        effect: 'none',
+        effectIntensity: 1,
+        bgRemoval: createDefaultBgRemoval(),
+        audio: createDefaultAudio(),
+        transitionIn: { type: 'none', duration: 0 },
+        transitionOut: { type: 'none', duration: 0 },
+        textStyle: {
+          ...createDefaultTextStyle(emoji),
+          fontSize: 120,
+          bgOpacity: 0,
+          outlineWidth: 0,
+          shadow: false,
+          animation: 'pop',
+          animationOut: 'fade',
+        },
+      };
+      pushHistory({ ...p, clips: [...p.clips, newClip] });
+      setSelectedClipId(newClip.id);
+      showToast(`Adesivo ${emoji} adicionado!`);
+    },
+    [pushHistory, showToast]
+  );
+
+  const handleReplaceClipMedia = useCallback(
+    async (clipId: string, file: File) => {
+      const p = projectRef.current;
+      const clip = p.clips.find((c) => c.id === clipId);
+      if (!clip) return;
+
+      const url = URL.createObjectURL(file);
+      const mime = (file.type || '').toLowerCase();
+      const ext = file.name.toLowerCase();
+      const isVideo = mime.startsWith('video/') || /\.(mp4|mov|m4v|webm|mkv|avi|3gp)$/i.test(ext);
+      const isAudio = mime.startsWith('audio/') || /\.(mp3|wav|m4a|ogg|aac|flac|opus)$/i.test(ext);
+      const isImage = mime.startsWith('image/') || /\.(jpg|jpeg|png|webp|gif|heic|bmp)$/i.test(ext);
+      if (!isVideo && !isAudio && !isImage) {
+        URL.revokeObjectURL(url);
+        showToast('Formato não suportado para substituição.');
+        return;
+      }
+
+      const id = uid('asset');
+      let asset: MediaAsset;
+      if (isImage) {
+        const meta = await probeImageMeta(url);
+        asset = {
+          id,
+          name: file.name.replace(/\.[^.]+$/, ''),
+          kind: 'image',
+          src: url,
+          duration: clip.duration,
+          width: meta.width,
+          height: meta.height,
+          thumbnail: url,
+          file,
+        };
+      } else if (isVideo) {
+        const meta = await probeVideoMeta(url);
+        asset = {
+          id,
+          name: file.name.replace(/\.[^.]+$/, ''),
+          kind: 'video',
+          src: url,
+          duration: meta.duration,
+          width: meta.width,
+          height: meta.height,
+          thumbnail: meta.thumbnail,
+          file,
+        };
+      } else {
+        let duration = clip.duration;
+        let waveform: number[] = [];
+        try {
+          const wf = await computeWaveformFromUrl(url);
+          duration = wf.duration;
+          waveform = wf.waveform;
+        } catch {
+          // ignore
+        }
+        asset = {
+          id,
+          name: file.name.replace(/\.[^.]+$/, ''),
+          kind: 'audio',
+          src: url,
+          duration,
+          waveform,
+          file,
+        };
+      }
+
+      const nextAssets = { ...assetsRef.current, [id]: asset };
+      assetsRef.current = nextAssets;
+      setAssets(nextAssets);
+
+      pushHistory({
+        ...projectRef.current,
+        clips: projectRef.current.clips.map((c) =>
+          c.id === clipId
+            ? {
+                ...c,
+                assetId: id,
+                kind: asset.kind,
+                name: asset.name,
+                sourceStart: 0,
+                sourceDuration: asset.kind === 'image' ? 60 : Math.max(0.5, asset.duration),
+              }
+            : c
+        ),
+      });
+      showToast(`Mídia substituída por "${asset.name}"!`);
+    },
+    [pushHistory, showToast]
   );
 
   // Update clip helper
@@ -1364,11 +1479,8 @@ export default function App() {
 
   // Select a tool tab — automatically activates background removal the instant "Fundo" opens
   const handleSelectTabSmart = useCallback(
-    (tab: LeftTabId, alsoOpenMobileSheet = false) => {
+    (tab: LeftTabId) => {
       setActiveTab(tab);
-      if (alsoOpenMobileSheet) {
-        setMobileSheet(tab);
-      }
       if (tab === 'background') {
         const targetId = resolveVisualClipId();
         if (targetId) {
@@ -1573,7 +1685,6 @@ export default function App() {
       let dirty = false;
       let workingSelectedId: string | null = selectedClipId;
       let lastVisualClipId: string | null = null;
-      const isMobile = typeof window !== 'undefined' && window.innerWidth < 1024;
 
       const findTargetVisualClip = () => {
         const t = playheadRef.current;
@@ -2038,7 +2149,7 @@ export default function App() {
               act.tabId === 'transitions' ||
               act.tabId === 'background'
             ) {
-              handleSelectTabSmart(act.tabId, isMobile);
+              handleSelectTabSmart(act.tabId);
               done.push(`Aba ${act.tabId}`);
             }
             break;
@@ -2050,7 +2161,6 @@ export default function App() {
           case 'generate_captions':
             flushPendingProject();
             setActiveTab('captions');
-            if (isMobile) setMobileSheet('captions');
             void handleGenerateAutoCaptions('pt-BR');
             done.push('Legendas automáticas iniciadas');
             break;
@@ -2208,9 +2318,25 @@ export default function App() {
   }
 
   return (
-    <div className="h-screen w-screen flex flex-col bg-[#0E1014] text-[#F1F5F9] overflow-hidden">
+    <div className="h-screen w-screen flex flex-col bg-[#101010] lg:bg-[#0E1014] text-[#F1F5F9] overflow-hidden">
       {/* Single always-mounted file input shared across desktop and mobile */}
       {sharedFileInput}
+
+      {/* Hidden input used for replacing an existing clip's media */}
+      <input
+        ref={replaceInputRef}
+        type="file"
+        accept="video/*,audio/*,image/*,.mp4,.mov,.m4v,.webm,.mkv,.mp3,.wav,.m4a"
+        className="sr-only"
+        onChange={(e) => {
+          const picked = e.target.files?.[0];
+          const targetId = replaceTargetClipIdRef.current;
+          e.target.value = '';
+          if (picked && targetId) {
+            void handleReplaceClipMedia(targetId, picked);
+          }
+        }}
+      />
 
       {/* Hidden DOM host so iOS Safari & Chrome Mobile actively decode pooled <video> frames */}
       <div
@@ -2245,6 +2371,10 @@ export default function App() {
           }
           setAppView('home');
         }}
+        onExitWithoutSaving={() => {
+          setIsPlaying(false);
+          setAppView('home');
+        }}
       />
 
       {/* Main Studio Workspace */}
@@ -2252,7 +2382,7 @@ export default function App() {
         <div className="hidden lg:flex h-full shrink-0">
           <LeftLibraryPanel
             activeTab={activeTab}
-            onSelectTab={(tab) => handleSelectTabSmart(tab, false)}
+            onSelectTab={(tab) => handleSelectTabSmart(tab)}
             assets={assetList}
             onImportFiles={(f) => void handleImportFiles(f)}
             onAddAssetToTimeline={handleAddAssetToTimeline}
@@ -2342,6 +2472,16 @@ export default function App() {
               },
             }))
           }
+          onTransformClipGesture={(clipId, scaleMul, rotDeltaDeg) =>
+            updateClipLive(clipId, (c) => ({
+              ...c,
+              transform: {
+                ...c.transform,
+                scale: Math.max(0.15, Math.min(4, c.transform.scale * scaleMul)),
+                rotation: ((c.transform.rotation + rotDeltaDeg + 180) % 360) - 180,
+              },
+            }))
+          }
           showCheckerboard={showCheckerboard}
           onToggleCheckerboard={() => setShowCheckerboard((v) => !v)}
           hasClips={project.clips.length > 0}
@@ -2354,7 +2494,7 @@ export default function App() {
             clip={selectedClip}
             onUpdateClip={updateClipLive}
             onDeleteClip={handleDeleteClip}
-            onOpenBackgroundTab={() => handleSelectTabSmart('background', false)}
+            onOpenBackgroundTab={() => handleSelectTabSmart('background')}
             onFreezeFrame={handleFreezeFrame}
             onDetachAudio={handleDetachAudio}
             onMergeWithNext={handleMergeWithNext}
@@ -2407,208 +2547,40 @@ export default function App() {
         hasCaptions={captionClips.length > 0}
       />
 
-      {/* Mobile Bottom Sheet Drawer with ALL desktop tools */}
-      {mobileSheet && (
-        <div className="lg:hidden fixed inset-x-0 bottom-[56px] z-30 h-[56vh] max-h-[460px] bg-[#15181F] border-t border-[#2D3444] rounded-t-2xl shadow-[0_-18px_48px_rgba(0,0,0,0.7)] flex flex-col overflow-hidden">
-          <div className="h-10 px-3.5 border-b border-[#252A36] bg-[#101218] flex items-center justify-between shrink-0">
-            <div className="flex items-center gap-2 min-w-0">
-              <div className="w-7 h-1 rounded-full bg-[#334155] shrink-0" />
-              <span className="text-[12px] font-semibold text-white truncate">
-                {mobileSheet === 'media'
-                  ? 'Mídia'
-                  : mobileSheet === 'audio'
-                    ? 'Áudio e Trilhas'
-                    : mobileSheet === 'text'
-                      ? 'Texto e Títulos'
-                      : mobileSheet === 'captions'
-                        ? 'Legendas Automáticas'
-                        : mobileSheet === 'effects'
-                          ? 'Efeitos Visuais'
-                          : mobileSheet === 'transitions'
-                            ? 'Transições'
-                            : mobileSheet === 'background'
-                              ? 'Remover Fundo'
-                              : 'Ajustes do Clipe'}
-              </span>
-            </div>
-            <button
-              onClick={() => setMobileSheet(null)}
-              aria-label="Fechar painel"
-              className="px-2 py-1 rounded text-[11px] font-medium text-[#94A3B8] hover:text-white hover:bg-[#232836] inline-flex items-center gap-1 cursor-pointer"
-            >
-              <X className="w-3.5 h-3.5" />
-              Fechar
-            </button>
-          </div>
-          <div className="flex-1 min-h-0 flex overflow-hidden">
-            {mobileSheet === 'inspector' ? (
-              <InspectorPanel
-                mobileSheetMode
-                clip={selectedClip}
-                onUpdateClip={updateClipLive}
-                onDeleteClip={handleDeleteClip}
-                onOpenBackgroundTab={() => handleSelectTabSmart('background', true)}
-                onFreezeFrame={handleFreezeFrame}
-                onDetachAudio={handleDetachAudio}
-                onMergeWithNext={handleMergeWithNext}
-                onMakePip={handleMakePip}
-              />
-            ) : (
-              <LeftLibraryPanel
-                mobileSheetMode
-                activeTab={mobileSheet}
-                onSelectTab={(tab) => handleSelectTabSmart(tab, true)}
-                assets={assetList}
-                onImportFiles={(f) => void handleImportFiles(f)}
-                onAddAssetToTimeline={handleAddAssetToTimeline}
-                onDeleteAsset={handleDeleteAsset}
-                onDragAssetStart={setDraggedAsset}
-                onAddTextPreset={handleAddTextPreset}
-                selectedClip={selectedClip}
-                onApplyEffect={(effect: EffectPresetId) => {
-                  const targetId = resolveVisualClipId();
-                  if (!targetId) return;
-                  setSelectedClipId(targetId);
-                  updateClipLive(targetId, (c) => ({ ...c, effect }));
-                }}
-                onSetEffectIntensity={(val) => {
-                  const targetId = resolveVisualClipId();
-                  if (!targetId) return;
-                  updateClipLive(targetId, (c) => ({ ...c, effectIntensity: val }));
-                }}
-                onApplyTransition={(side, type: TransitionId, duration) => {
-                  const targetId = resolveVisualClipId();
-                  if (!targetId) return;
-                  setSelectedClipId(targetId);
-                  updateClipLive(targetId, (c) =>
-                    side === 'in'
-                      ? { ...c, transitionIn: { type, duration } }
-                      : { ...c, transitionOut: { type, duration } }
-                  );
-                }}
-                onDragTransitionStart={(type, duration) => {
-                  setDraggedTransition({ type, duration });
-                }}
-                pendingTransition={draggedTransition}
-                onSelectPendingTransition={(t) => {
-                  setDraggedTransition(t);
-                  if (t) {
-                    setMobileSheet(null);
-                    showToast('Toque em um corte [+] na linha do tempo!');
-                  }
-                }}
-                onUpdateBgRemoval={(patch) => {
-                  const targetId = resolveVisualClipId();
-                  if (!targetId) return;
-                  setSelectedClipId(targetId);
-                  updateClipLive(targetId, (c) => ({
-                    ...c,
-                    bgRemoval: { ...c.bgRemoval, ...patch },
-                  }));
-                }}
-                bgSegmenterState={bgSegmenterState}
-                onEnsureSegmenter={handleEnsureSegmenter}
-                captionClips={captionClips}
-                onGenerateAutoCaptions={handleGenerateAutoCaptions}
-                isTranscribing={isTranscribing}
-                transcriptionError={transcriptionError}
-                onImportSrt={(file) => void handleImportSrt(file)}
-                onExportSrt={handleExportSrt}
-                onUpdateClipText={(id, text) =>
-                  updateClipLive(id, (c) => ({
-                    ...c,
-                    textStyle: c.textStyle ? { ...c.textStyle, text } : c.textStyle,
-                  }))
-                }
-                onDeleteClip={handleDeleteClip}
-                onSeek={handleSeek}
-                onSelectClip={setSelectedClipId}
-                imageAssets={imageAssets}
-                fileInputRef={fileInputRef}
-              />
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* Simple Mobile Bottom Dock (CapCut-style, all features one tap away) */}
-      <nav
-        aria-label="Ferramentas do editor"
-        className="lg:hidden h-[56px] shrink-0 bg-[#101218] border-t border-[#252A36] flex items-center gap-0.5 px-1.5 overflow-x-auto z-40"
-      >
-        {(
-          [
-            { id: 'media', label: 'Mídia', icon: Film },
-            { id: 'audio', label: 'Áudio', icon: Music },
-            { id: 'text', label: 'Texto', icon: Type },
-            { id: 'captions', label: 'Legendas', icon: Captions },
-            { id: 'effects', label: 'Efeitos', icon: Sparkles },
-            { id: 'transitions', label: 'Transições', icon: Layers },
-            { id: 'background', label: 'Fundo', icon: Eraser },
-            { id: 'inspector', label: 'Ajustes', icon: SlidersHorizontal },
-          ] as Array<{ id: LeftTabId | 'inspector'; label: string; icon: typeof Film }>
-        ).map((item) => {
-          const Icon = item.icon;
-          const active = mobileSheet === item.id;
-          return (
-            <button
-              key={item.id}
-              onClick={() => {
-                if (mobileSheet === item.id) {
-                  setMobileSheet(null);
-                  return;
-                }
-                if (item.id === 'inspector') {
-                  setMobileSheet('inspector');
-                } else {
-                  handleSelectTabSmart(item.id, true);
-                }
-              }}
-              className={`min-w-[58px] h-11 rounded-lg flex flex-col items-center justify-center gap-0.5 shrink-0 px-1.5 transition-colors cursor-pointer ${
-                active
-                  ? 'bg-[#EC4899]/18 text-[#F472B6]'
-                  : 'text-[#94A3B8] hover:text-white active:bg-[#1B202C]'
-              }`}
-            >
-              <Icon className="w-4 h-4" />
-              <span className="text-[10px] font-medium leading-none">{item.label}</span>
-            </button>
-          );
-        })}
-
-        <div className="w-px h-7 bg-[#252A36] mx-1 shrink-0" />
-
-        <button
-          onClick={() => fileInputRef.current?.click()}
-          className="min-w-[56px] h-11 rounded-lg flex flex-col items-center justify-center gap-0.5 shrink-0 px-1.5 text-[#94A3B8] hover:text-white active:bg-[#1B202C] cursor-pointer"
-        >
-          <Upload className="w-4 h-4" />
-          <span className="text-[10px] font-medium leading-none">Importar</span>
-        </button>
-
-        <button
-          onClick={() => {
-            const order: AspectRatioId[] = ['9:16', '16:9', '1:1', '4:5', '3:4', 'free'];
-            const next = order[(order.indexOf(project.aspectRatio) + 1) % order.length];
-            pushHistory({ ...projectRef.current, aspectRatio: next });
-            showToast(`Formato: ${next === 'free' ? 'Livre' : next}`);
-          }}
-          className="min-w-[54px] h-11 rounded-lg flex flex-col items-center justify-center gap-0.5 shrink-0 px-1.5 text-[#94A3B8] hover:text-white active:bg-[#1B202C] cursor-pointer"
-        >
-          <RectangleHorizontal className="w-4 h-4" />
-          <span className="text-[10px] font-medium leading-none">
-            {project.aspectRatio === 'free' ? 'Livre' : project.aspectRatio}
-          </span>
-        </button>
-
-        <button
-          onClick={handleSaveProject}
-          className="min-w-[54px] h-11 rounded-lg flex flex-col items-center justify-center gap-0.5 shrink-0 px-1.5 text-[#94A3B8] hover:text-white active:bg-[#1B202C] cursor-pointer"
-        >
-          <Save className="w-4 h-4" />
-          <span className="text-[10px] font-medium leading-none">Salvar</span>
-        </button>
-      </nav>
+      {/* InShot-style Mobile Bottom Toolbar, Panels & Contextual Clip Menu */}
+      <MobileEditorDock
+        aspectRatio={project.aspectRatio}
+        onChangeAspectRatio={(ar: AspectRatioId) =>
+          pushHistory({ ...projectRef.current, aspectRatio: ar })
+        }
+        selectedClip={selectedClip}
+        onClearSelectedClip={() => setSelectedClipId(null)}
+        onUpdateClip={updateClipLive}
+        onCommitHistory={commitHistorySnapshot}
+        onResolveVisualClipId={resolveVisualClipId}
+        onSelectClip={setSelectedClipId}
+        onSplitAtPlayhead={handleSplitAtPlayhead}
+        onDeleteClip={handleDeleteClip}
+        onDuplicateSelected={handleDuplicateSelected}
+        onReplaceClip={(clipId) => {
+          replaceTargetClipIdRef.current = clipId;
+          replaceInputRef.current?.click();
+        }}
+        onFreezeFrame={handleFreezeFrame}
+        onDetachAudio={handleDetachAudio}
+        onMergeWithNext={handleMergeWithNext}
+        onMakePip={handleMakePip}
+        onOpenImport={() => fileInputRef.current?.click()}
+        onAddAssetToTimeline={handleAddAssetToTimeline}
+        onAddTextPreset={handleAddTextPreset}
+        onAddSticker={handleAddSticker}
+        onTrimClip={handleTrimClip}
+        onActivateBgRemoval={() => handleSelectTabSmart('background')}
+        bgSegmenterState={bgSegmenterState}
+        onEnsureSegmenter={handleEnsureSegmenter}
+        imageAssets={imageAssets}
+        onShowToast={showToast}
+      />
 
       {/* Non-blocking subtle studio toast (clears mobile bottom dock and Assistente Tracy) */}
       {toast && (

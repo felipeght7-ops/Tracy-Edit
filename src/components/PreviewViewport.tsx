@@ -31,6 +31,7 @@ interface PreviewViewportProps {
   fps: number;
   selectedClip: TimelineClip | null;
   onDragClipOffset: (clipId: string, dx: number, dy: number) => void;
+  onTransformClipGesture?: (clipId: string, scaleMul: number, rotDeltaDeg: number) => void;
   showCheckerboard: boolean;
   onToggleCheckerboard: () => void;
   hasClips?: boolean;
@@ -51,6 +52,7 @@ export function PreviewViewport({
   fps,
   selectedClip,
   onDragClipOffset,
+  onTransformClipGesture,
   showCheckerboard,
   onToggleCheckerboard,
   hasClips = true,
@@ -59,6 +61,7 @@ export function PreviewViewport({
 }: PreviewViewportProps) {
   const frameRef = useRef<HTMLDivElement | null>(null);
   const dragState = useRef<{ startX: number; startY: number } | null>(null);
+  const pinchState = useRef<{ dist: number; angle: number } | null>(null);
 
   const aspectClass =
     aspectRatio === '9:16'
@@ -75,11 +78,13 @@ export function PreviewViewport({
 
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (!selectedClip || selectedClip.kind === 'audio') return;
+    if (pinchState.current) return;
     dragState.current = { startX: e.clientX, startY: e.clientY };
     (e.target as HTMLElement).setPointerCapture(e.pointerId);
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (pinchState.current) return;
     if (!dragState.current || !selectedClip || !canvasRef.current) return;
     const rect = canvasRef.current.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
@@ -91,6 +96,35 @@ export function PreviewViewport({
 
   const handlePointerUp = () => {
     dragState.current = null;
+  };
+
+  const handleTouchStart = (e: React.TouchEvent<HTMLCanvasElement>) => {
+    if (e.touches.length === 2 && selectedClip && selectedClip.kind !== 'audio') {
+      dragState.current = null;
+      const t0 = e.touches[0];
+      const t1 = e.touches[1];
+      const dist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
+      const angle = (Math.atan2(t1.clientY - t0.clientY, t1.clientX - t0.clientX) * 180) / Math.PI;
+      pinchState.current = { dist, angle };
+    }
+  };
+
+  const handleTouchMove = (e: React.TouchEvent<HTMLCanvasElement>) => {
+    if (e.touches.length === 2 && pinchState.current && selectedClip && onTransformClipGesture) {
+      e.preventDefault();
+      const t0 = e.touches[0];
+      const t1 = e.touches[1];
+      const dist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
+      const angle = (Math.atan2(t1.clientY - t0.clientY, t1.clientX - t0.clientX) * 180) / Math.PI;
+      const scaleMul = pinchState.current.dist > 10 ? dist / pinchState.current.dist : 1;
+      const rotDelta = angle - pinchState.current.angle;
+      pinchState.current = { dist, angle };
+      onTransformClipGesture(selectedClip.id, scaleMul, rotDelta);
+    }
+  };
+
+  const handleTouchEnd = () => {
+    pinchState.current = null;
   };
 
   const handleFullscreen = () => {
@@ -105,14 +139,14 @@ export function PreviewViewport({
   const frameStep = 1 / fps;
 
   return (
-    <section className="flex-1 min-w-0 flex flex-col bg-[#0B0D11] overflow-hidden">
+    <section className="flex-1 min-w-0 flex flex-col bg-[#0A0A0C] lg:bg-[#0B0D11] overflow-hidden">
       {/* Main GPU Preview Area */}
       <div
         ref={frameRef}
-        className="flex-1 min-h-0 flex items-center justify-center p-4 md:p-6 overflow-hidden relative"
+        className="flex-1 min-h-0 flex items-center justify-center p-1.5 sm:p-4 md:p-6 overflow-hidden relative"
       >
         <div
-          className={`${aspectClass} rounded-sm overflow-hidden shadow-[0_24px_60px_rgba(0,0,0,0.6)] border border-[#252A36] relative flex items-center justify-center ${
+          className={`${aspectClass} rounded-sm overflow-hidden shadow-[0_24px_60px_rgba(0,0,0,0.65)] border border-white/10 lg:border-[#252A36] relative flex items-center justify-center ${
             showCheckerboard ? 'checkerboard-bg' : 'bg-black'
           }`}
         >
@@ -122,7 +156,11 @@ export function PreviewViewport({
             onPointerMove={handlePointerMove}
             onPointerUp={handlePointerUp}
             onPointerCancel={handlePointerUp}
-            className={`w-full h-full object-contain block ${
+            onTouchStart={handleTouchStart}
+            onTouchMove={handleTouchMove}
+            onTouchEnd={handleTouchEnd}
+            onTouchCancel={handleTouchEnd}
+            className={`w-full h-full object-contain block touch-none ${
               selectedClip && selectedClip.kind !== 'audio'
                 ? 'cursor-move'
                 : 'cursor-default'
@@ -135,7 +173,7 @@ export function PreviewViewport({
               {onNewProject && (
                 <button
                   onClick={onNewProject}
-                  className="flex items-center gap-1.5 px-4 py-2.5 rounded-lg bg-[#1C222E] hover:bg-[#252C3B] border border-[#334155] text-white text-[13px] font-semibold transition-colors cursor-pointer whitespace-nowrap shadow-lg"
+                  className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#1C1C22] hover:bg-[#272730] border border-white/15 text-white text-[13px] font-semibold transition-colors cursor-pointer whitespace-nowrap shadow-lg"
                 >
                   <Plus className="w-4 h-4 text-[#F5B942]" />
                   <span>Novo projeto</span>
@@ -143,7 +181,7 @@ export function PreviewViewport({
               )}
               <button
                 onClick={onOpenImport}
-                className="flex items-center gap-1.5 px-4 py-2.5 rounded-lg bg-[#DB2777] hover:bg-[#EC4899] text-white text-[13px] font-semibold transition-colors cursor-pointer whitespace-nowrap shadow-lg"
+                className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#EC4899] hover:bg-[#DB2777] text-white text-[13px] font-semibold transition-colors cursor-pointer whitespace-nowrap shadow-lg"
               >
                 <FolderPlus className="w-4 h-4 stroke-[2.2]" />
                 <span>Adicionar mídia</span>
@@ -157,7 +195,7 @@ export function PreviewViewport({
       </div>
 
       {/* Transport Controls Bar */}
-      <div className="h-11 shrink-0 bg-[#15181F] border-t border-[#252A36] px-2.5 sm:px-4 flex items-center justify-between gap-2 sm:gap-4">
+      <div className="h-10 lg:h-11 shrink-0 bg-[#101010] lg:bg-[#15181F] border-t border-white/10 lg:border-[#252A36] px-2.5 sm:px-4 flex items-center justify-between gap-2 sm:gap-4">
         {/* Left: Timecode */}
         <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 sm:min-w-[160px] tabular-nums font-mono text-[11px] sm:text-[12px]">
           <span className="text-[#EC4899] font-medium">

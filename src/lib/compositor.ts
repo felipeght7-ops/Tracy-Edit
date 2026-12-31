@@ -802,20 +802,33 @@ export class WebGLVideoCompositor {
       let displayText = style.text;
 
       if (style.animation === 'fade') {
-        alpha *= Math.min(1, localTime / 0.3) * Math.min(1, remaining / 0.25);
+        alpha *= Math.min(1, localTime / 0.3);
       } else if (style.animation === 'pop') {
         const p = Math.min(1, localTime / 0.22);
         const overshoot = 1 - Math.pow(1 - p, 3);
         animScale = 0.72 + overshoot * 0.28 + (p < 1 ? Math.sin(p * Math.PI) * 0.08 : 0);
-        alpha *= Math.min(1, localTime / 0.1) * Math.min(1, remaining / 0.2);
+        alpha *= Math.min(1, localTime / 0.1);
       } else if (style.animation === 'slide_up') {
         const p = 1 - Math.pow(1 - Math.min(1, localTime / 0.32), 3);
         offsetY = (1 - p) * 56 * scaleFactor;
-        alpha *= p * Math.min(1, remaining / 0.2);
+        alpha *= p;
       } else if (style.animation === 'typewriter') {
         const ratio = Math.min(1, localTime / Math.max(0.4, clip.duration * 0.55));
         const chars = Math.max(1, Math.floor(style.text.length * ratio));
         displayText = style.text.slice(0, chars);
+      }
+
+      const outAnim = style.animationOut ?? 'fade';
+      if (outAnim === 'fade') {
+        alpha *= Math.min(1, remaining / 0.25);
+      } else if (outAnim === 'pop' && remaining < 0.22) {
+        const p = Math.max(0, remaining / 0.22);
+        animScale *= 0.72 + p * 0.28;
+        alpha *= p;
+      } else if (outAnim === 'slide_up' && remaining < 0.28) {
+        const p = Math.max(0, remaining / 0.28);
+        offsetY -= (1 - p) * 48 * scaleFactor;
+        alpha *= p;
       }
 
       const fontSize = Math.max(14, style.fontSize * scaleFactor * clip.transform.scale);
@@ -827,7 +840,10 @@ export class WebGLVideoCompositor {
       ctx.rotate((clip.transform.rotation * Math.PI) / 180);
       ctx.scale(animScale, animScale);
 
-      ctx.font = `${style.bold ? '700' : '500'} ${fontSize}px "${style.fontFamily}", "Plus Jakarta Sans", sans-serif`;
+      ctx.font = `${style.italic ? 'italic ' : ''}${style.bold ? '700' : '500'} ${fontSize}px "${style.fontFamily}", "Plus Jakarta Sans", sans-serif`;
+      if ('letterSpacing' in ctx && typeof style.letterSpacing === 'number') {
+        (ctx as CanvasRenderingContext2D & { letterSpacing?: string }).letterSpacing = `${style.letterSpacing}px`;
+      }
       ctx.textAlign = style.align;
       ctx.textBaseline = 'middle';
 

@@ -116,7 +116,9 @@ export interface ClipTextStyle {
   outlineWidth: number;
   align: 'left' | 'center' | 'right';
   bold: boolean;
+  italic?: boolean;
   animation: TextAnimationId;
+  animationOut?: TextAnimationId;
   shadow: boolean;
   letterSpacing: number;
 }
@@ -273,7 +275,9 @@ export function createDefaultTextStyle(text = 'Novo Texto'): ClipTextStyle {
     outlineWidth: 0,
     align: 'center',
     bold: true,
+    italic: false,
     animation: 'pop',
+    animationOut: 'fade',
     shadow: true,
     letterSpacing: 0,
   };

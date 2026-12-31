@@ -335,7 +335,9 @@ void main() {
     } else if (u_maskShape == 4) { // heart
       vec2 p = vec2(m.x, -m.y * 1.1 + 0.18);
       float hx = abs(p.x);
-      float d = pow(hx * hx + p.y * p.y - 0.62, 3.0) - hx * hx * pow(p.y, 3.0) * 1.8;
+      float base = hx * hx + p.y * p.y - 0.62;
+      float py3 = p.y * p.y * p.y;
+      float d = (base * base * base) - hx * hx * py3 * 1.8;
       shapeMask = 1.0 - smoothstep(-0.04, 0.04, d);
     }
   }

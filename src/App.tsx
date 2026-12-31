@@ -335,29 +335,23 @@ export default function App() {
     });
   }, []);
 
-  // Initialize WebGL2 Compositor + Audio Engine once
+  // Initialize Audio Engine once across all views
   useEffect(() => {
-    if (canvasRef.current && !compositorRef.current) {
-      compositorRef.current = new WebGLVideoCompositor(canvasRef.current);
-    }
     if (!audioEngineRef.current) {
       audioEngineRef.current = new MultiTrackAudioEngine();
     }
     return () => {
-      compositorRef.current?.dispose();
-      compositorRef.current = null;
       audioEngineRef.current?.dispose();
       audioEngineRef.current = null;
     };
   }, []);
 
-  useEffect(() => {
-    audioEngineRef.current?.setMasterVolume(masterVolume);
-  }, [masterVolume]);
-
   // Ensure DOM Image/Video elements stay cached for fast GPU texture uploads
   const renderOnce = useCallback(
     (timeOverride?: number) => {
+      if (!compositorRef.current && canvasRef.current) {
+        compositorRef.current = new WebGLVideoCompositor(canvasRef.current);
+      }
       const comp = compositorRef.current;
       if (!comp) return;
       const p = projectRef.current;
@@ -377,11 +371,36 @@ export default function App() {
     [selectedClipId, showCheckerboard]
   );
 
+  // Initialize / dispose WebGL2 Compositor ONLY when the editor canvas mounts or unmounts
   useEffect(() => {
+    if (appView !== 'editor') return;
+    if (canvasRef.current && !compositorRef.current) {
+      compositorRef.current = new WebGLVideoCompositor(canvasRef.current);
+    }
+    return () => {
+      compositorRef.current?.dispose();
+      compositorRef.current = null;
+    };
+  }, [appView]);
+
+  useEffect(() => {
+    audioEngineRef.current?.setMasterVolume(masterVolume);
+  }, [masterVolume]);
+
+  useEffect(() => {
+    if (appView !== 'editor') return;
     const map = mediaElementsRef.current;
     const host = hiddenMediaHostRef.current;
     for (const asset of Object.values(assets)) {
-      if (asset.kind === 'audio' || map.has(asset.id)) continue;
+      if (asset.kind === 'audio') continue;
+      const existing = map.get(asset.id);
+      if (existing) {
+        // Re-attach pooled <video> element after returning from Home/Photo so mobile browsers keep decoding frames
+        if (existing instanceof HTMLVideoElement && host && !host.contains(existing)) {
+          host.appendChild(existing);
+        }
+        continue;
+      }
       const isRemote = /^https?:\/\//i.test(asset.src) && !asset.src.startsWith(window.location.origin);
       if (asset.kind === 'image') {
         const img = new Image();
@@ -426,7 +445,8 @@ export default function App() {
         map.set(asset.id, vid);
       }
     }
-  }, [assets, renderOnce]);
+    renderOnce();
+  }, [assets, renderOnce, appView]);
 
   // Sync HTMLVideoElement positions when scrubbing / paused
   const syncVideoElements = useCallback(

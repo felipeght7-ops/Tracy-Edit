@@ -29,6 +29,7 @@ import {
 } from '../lib/audioSynth';
 import { EFFECTS_CATALOG, TEXT_PRESETS, TRANSITIONS_CATALOG } from '../lib/effectsCatalog';
 import type { SegmenterState } from '../lib/bgSegmenter';
+import { VoiceRecorderPanel } from './VoiceRecorderPanel';
 import {
   type BackgroundReplaceMode,
   type EffectPresetId,
@@ -379,6 +380,8 @@ export function LeftLibraryPanel({
           {/* ==================== ÁUDIO ==================== */}
           {activeTab === 'audio' && (
             <>
+              <VoiceRecorderPanel onRecorded={onAddAssetToTimeline} />
+
               <div className="relative">
                 <Search className="w-3.5 h-3.5 text-[#64748B] absolute left-2.5 top-1/2 -translate-y-1/2" />
                 <input

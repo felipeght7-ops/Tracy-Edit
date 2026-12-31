@@ -2,18 +2,29 @@ import {
   AlignCenter,
   AlignLeft,
   AlignRight,
+  AudioLines,
   FlipHorizontal,
+  FlipVertical,
+  Merge,
+  PictureInPicture2,
+  Rewind,
   RotateCcw,
+  RotateCw,
+  Snowflake,
   Trash2,
 } from 'lucide-react';
 import { EFFECTS_CATALOG, TEXT_FONTS, TRANSITIONS_CATALOG } from '../lib/effectsCatalog';
-import type { TextAnimationId, TimelineClip } from '../types/editor';
+import type { ClipMaskId, TextAnimationId, TimelineClip } from '../types/editor';
 
 interface InspectorPanelProps {
   clip: TimelineClip | null;
   onUpdateClip: (clipId: string, updater: (c: TimelineClip) => TimelineClip) => void;
   onDeleteClip: (clipId: string) => void;
   onOpenBackgroundTab: () => void;
+  onFreezeFrame?: (clipId: string) => void;
+  onDetachAudio?: (clipId: string) => void;
+  onMergeWithNext?: (clipId: string) => void;
+  onMakePip?: (clipId: string) => void;
   mobileSheetMode?: boolean;
 }
 
@@ -58,6 +69,10 @@ export function InspectorPanel({
   onUpdateClip,
   onDeleteClip,
   onOpenBackgroundTab,
+  onFreezeFrame,
+  onDetachAudio,
+  onMergeWithNext,
+  onMakePip,
   mobileSheetMode = false,
 }: InspectorPanelProps) {
   const asideCls = mobileSheetMode
@@ -194,6 +209,21 @@ export function InspectorPanel({
                   }`}
                 >
                   Negrito
+                </button>
+                <button
+                  onClick={() =>
+                    update((c) => ({
+                      ...c,
+                      textStyle: c.textStyle ? { ...c.textStyle, shadow: !c.textStyle.shadow } : c.textStyle,
+                    }))
+                  }
+                  className={`px-2.5 py-1 rounded text-[11px] font-medium border cursor-pointer ${
+                    clip.textStyle.shadow
+                      ? 'border-[#EC4899] text-[#F472B6] bg-[#EC4899]/12'
+                      : 'border-[#252A36] text-[#94A3B8]'
+                  }`}
+                >
+                  Sombra
                 </button>
               </div>
             </div>
@@ -365,34 +395,134 @@ export function InspectorPanel({
             />
 
             {clip.kind !== 'text' && (
-              <div className="flex items-center justify-between pt-1">
-                <button
-                  onClick={() =>
-                    update((c) => ({
-                      ...c,
-                      transform: { ...c.transform, flipX: !c.transform.flipX },
-                    }))
-                  }
-                  className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded text-[11px] font-medium border cursor-pointer ${
-                    clip.transform.flipX
-                      ? 'border-[#EC4899] text-[#F472B6] bg-[#EC4899]/12'
-                      : 'border-[#252A36] text-[#94A3B8] hover:text-white'
-                  }`}
-                >
-                  <FlipHorizontal className="w-3.5 h-3.5" />
-                  Espelhar
-                </button>
+              <div className="space-y-2.5 pt-1">
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    onClick={() =>
+                      update((c) => ({
+                        ...c,
+                        transform: { ...c.transform, flipX: !c.transform.flipX },
+                      }))
+                    }
+                    className={`flex items-center justify-center gap-1 px-2 py-1.5 rounded text-[11px] font-medium border cursor-pointer ${
+                      clip.transform.flipX
+                        ? 'border-[#EC4899] text-[#F472B6] bg-[#EC4899]/12'
+                        : 'border-[#252A36] text-[#94A3B8] hover:text-white'
+                    }`}
+                  >
+                    <FlipHorizontal className="w-3.5 h-3.5" />
+                    Espelhar H
+                  </button>
 
-                <button
-                  onClick={onOpenBackgroundTab}
-                  className={`px-2.5 py-1.5 rounded text-[11px] font-medium border cursor-pointer ${
-                    clip.bgRemoval.enabled
-                      ? 'border-[#EC4899] text-[#F472B6] bg-[#EC4899]/12'
-                      : 'border-[#252A36] text-[#CBD5E1] hover:border-[#475569]'
-                  }`}
-                >
-                  {clip.bgRemoval.enabled ? 'Fundo removido' : 'Remover fundo'}
-                </button>
+                  <button
+                    onClick={() =>
+                      update((c) => ({
+                        ...c,
+                        transform: { ...c.transform, flipY: !c.transform.flipY },
+                      }))
+                    }
+                    className={`flex items-center justify-center gap-1 px-2 py-1.5 rounded text-[11px] font-medium border cursor-pointer ${
+                      clip.transform.flipY
+                        ? 'border-[#EC4899] text-[#F472B6] bg-[#EC4899]/12'
+                        : 'border-[#252A36] text-[#94A3B8] hover:text-white'
+                    }`}
+                  >
+                    <FlipVertical className="w-3.5 h-3.5" />
+                    Espelhar V
+                  </button>
+
+                  <button
+                    onClick={() =>
+                      update((c) => ({
+                        ...c,
+                        transform: { ...c.transform, rotation: (c.transform.rotation + 90) % 360 },
+                      }))
+                    }
+                    className="flex items-center justify-center gap-1 px-2 py-1.5 rounded text-[11px] font-medium border border-[#252A36] text-[#CBD5E1] hover:text-white cursor-pointer"
+                  >
+                    <RotateCw className="w-3.5 h-3.5" />
+                    Girar 90°
+                  </button>
+
+                  <button
+                    onClick={onOpenBackgroundTab}
+                    className={`px-2 py-1.5 rounded text-[11px] font-medium border cursor-pointer ${
+                      clip.bgRemoval.enabled
+                        ? 'border-[#EC4899] text-[#F472B6] bg-[#EC4899]/12'
+                        : 'border-[#252A36] text-[#CBD5E1] hover:border-[#475569]'
+                    }`}
+                  >
+                    {clip.bgRemoval.enabled ? 'Fundo off' : 'Remover fundo'}
+                  </button>
+                </div>
+
+                {/* GPU Shape Masks */}
+                <div className="space-y-1">
+                  <span className="text-[11px] text-[#94A3B8]">Máscara</span>
+                  <div className="grid grid-cols-5 gap-1">
+                    {(
+                      [
+                        ['none', 'Livre'],
+                        ['circle', 'Círc.'],
+                        ['rounded', 'Arred.'],
+                        ['diamond', 'Diam.'],
+                        ['heart', 'Coraç.'],
+                      ] as Array<[ClipMaskId, string]>
+                    ).map(([mId, lbl]) => (
+                      <button
+                        key={mId}
+                        onClick={() => update((c) => ({ ...c, mask: mId }))}
+                        className={`py-1 rounded text-[10px] font-medium border cursor-pointer ${
+                          (clip.mask || 'none') === mId
+                            ? 'border-[#EC4899] bg-[#EC4899]/15 text-[#F472B6]'
+                            : 'border-[#252A36] bg-[#0E1014] text-[#94A3B8] hover:text-white'
+                        }`}
+                      >
+                        {lbl}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Pro Video Actions: PIP, Freeze Frame, Detach Audio, Merge */}
+                <div className="grid grid-cols-2 gap-1.5 pt-1">
+                  {onMakePip && (
+                    <button
+                      onClick={() => onMakePip(clip.id)}
+                      className="flex items-center justify-center gap-1 px-2 py-1.5 rounded text-[10.5px] font-medium border border-[#252A36] bg-[#0E1014] hover:border-[#EC4899]/60 text-[#CBD5E1] hover:text-white cursor-pointer"
+                    >
+                      <PictureInPicture2 className="w-3.5 h-3.5 text-[#F472B6]" />
+                      PiP (Camada)
+                    </button>
+                  )}
+                  {clip.kind === 'video' && onFreezeFrame && (
+                    <button
+                      onClick={() => onFreezeFrame(clip.id)}
+                      className="flex items-center justify-center gap-1 px-2 py-1.5 rounded text-[10.5px] font-medium border border-[#252A36] bg-[#0E1014] hover:border-[#EC4899]/60 text-[#CBD5E1] hover:text-white cursor-pointer"
+                    >
+                      <Snowflake className="w-3.5 h-3.5 text-[#38BDF8]" />
+                      Congelar
+                    </button>
+                  )}
+                  {clip.kind === 'video' && onDetachAudio && (
+                    <button
+                      onClick={() => onDetachAudio(clip.id)}
+                      className="flex items-center justify-center gap-1 px-2 py-1.5 rounded text-[10.5px] font-medium border border-[#252A36] bg-[#0E1014] hover:border-[#EC4899]/60 text-[#CBD5E1] hover:text-white cursor-pointer"
+                    >
+                      <AudioLines className="w-3.5 h-3.5 text-[#F5B942]" />
+                      Separar áudio
+                    </button>
+                  )}
+                  {onMergeWithNext && (
+                    <button
+                      onClick={() => onMergeWithNext(clip.id)}
+                      className="flex items-center justify-center gap-1 px-2 py-1.5 rounded text-[10.5px] font-medium border border-[#252A36] bg-[#0E1014] hover:border-[#EC4899]/60 text-[#CBD5E1] hover:text-white cursor-pointer"
+                    >
+                      <Merge className="w-3.5 h-3.5 text-[#A78BFA]" />
+                      Mesclar
+                    </button>
+                  )}
+                </div>
               </div>
             )}
           </div>
@@ -563,8 +693,8 @@ export function InspectorPanel({
 
         {/* ================= SPEED ================= */}
         {clip.kind !== 'text' && (
-          <div className="p-3.5 space-y-2">
-            <p className="text-[11.5px] font-semibold text-[#E2E8F0]">Velocidade e movimento</p>
+          <div className="p-3.5 space-y-2.5">
+            <p className="text-[11.5px] font-semibold text-[#E2E8F0]">Velocidade e reverso</p>
             <SliderRow
               label="Velocidade"
               value={clip.speed}
@@ -574,6 +704,44 @@ export function InspectorPanel({
               display={`${clip.speed.toFixed(2)}x`}
               onChange={(v) => update((c) => ({ ...c, speed: v }))}
             />
+            <div className="grid grid-cols-4 gap-1">
+              {[
+                { val: 0.5, label: '0.5x' },
+                { val: 1, label: '1x' },
+                { val: 1.5, label: '1.5x' },
+                { val: 2, label: '2x' },
+              ].map((sp) => (
+                <button
+                  key={sp.val}
+                  onClick={() =>
+                    update((c) => {
+                      const srcLen = c.duration * c.speed;
+                      return { ...c, speed: sp.val, duration: Math.max(0.25, srcLen / sp.val) };
+                    })
+                  }
+                  className={`py-1 rounded text-[10.5px] font-medium border cursor-pointer ${
+                    Math.abs(clip.speed - sp.val) < 0.03
+                      ? 'border-[#EC4899] bg-[#EC4899]/15 text-[#F472B6]'
+                      : 'border-[#252A36] bg-[#0E1014] text-[#94A3B8] hover:text-white'
+                  }`}
+                >
+                  {sp.label}
+                </button>
+              ))}
+            </div>
+            {clip.kind === 'video' && (
+              <button
+                onClick={() => update((c) => ({ ...c, reversed: !c.reversed }))}
+                className={`w-full flex items-center justify-center gap-1.5 py-1.5 rounded text-[11px] font-medium border cursor-pointer ${
+                  clip.reversed
+                    ? 'border-[#EC4899] bg-[#EC4899]/18 text-[#F472B6]'
+                    : 'border-[#252A36] bg-[#0E1014] text-[#CBD5E1] hover:text-white'
+                }`}
+              >
+                <Rewind className="w-3.5 h-3.5" />
+                {clip.reversed ? 'Vídeo invertido (Reverso ativo)' : 'Inverter vídeo (Reverso)'}
+              </button>
+            )}
             {clip.kind === 'image' && (
               <label className="flex items-center justify-between text-[11.5px] text-[#CBD5E1] pt-1 cursor-pointer">
                 <span>Movimento suave (Ken Burns)</span>

@@ -1,4 +1,6 @@
-export type AspectRatioId = '16:9' | '9:16' | '1:1' | '4:5';
+export type AspectRatioId = '16:9' | '9:16' | '1:1' | '4:5' | '3:4' | 'free';
+
+export type ClipMaskId = 'none' | 'circle' | 'rounded' | 'diamond' | 'heart';
 
 export type TrackType = 'video' | 'overlay' | 'audio' | 'text';
 
@@ -84,6 +86,7 @@ export interface ClipTransform {
   scale: number; // 0.1 to 4
   rotation: number; // degrees
   flipX: boolean;
+  flipY?: boolean;
   opacity: number; // 0 to 1
 }
 
@@ -139,6 +142,8 @@ export interface TimelineClip {
   transitionOut: ClipTransition;
   textStyle?: ClipTextStyle;
   kenBurns?: boolean; // subtle motion for still images so previews feel alive
+  mask?: ClipMaskId; // GPU mask for overlays/PIP
+  reversed?: boolean; // play video clip backwards
 }
 
 export interface TimelineTrack {
@@ -170,17 +175,19 @@ export type LeftTabId =
   | 'transitions'
   | 'background';
 
-export type ExportResolutionId = '720p' | '1080p' | '2k' | '4k';
+export type ExportResolutionId = '480p' | '720p' | '1080p' | '2k' | '4k';
 
 export type ExportFormatId = 'mp4' | 'webm';
 
 export type ExportQualityId = 'standard' | 'high' | 'studio';
 
 export const ASPECT_RATIO_LABELS: Record<AspectRatioId, string> = {
-  '16:9': 'Paisagem 16:9',
-  '9:16': 'Vertical 9:16',
+  '9:16': 'TikTok / Reels 9:16',
+  '16:9': 'YouTube 16:9',
   '1:1': 'Quadrado 1:1',
-  '4:5': 'Retrato 4:5',
+  '4:5': 'Instagram 4:5',
+  '3:4': 'Vertical 3:4',
+  free: 'Formato livre',
 };
 
 export function getExportDimensions(
@@ -188,6 +195,7 @@ export function getExportDimensions(
   resolution: ExportResolutionId
 ): { width: number; height: number } {
   const shortSide: Record<ExportResolutionId, number> = {
+    '480p': 480,
     '720p': 720,
     '1080p': 1080,
     '2k': 1440,
@@ -205,11 +213,15 @@ export function getExportDimensions(
       return { width: even(s), height: even(s) };
     case '4:5':
       return { width: even(s), height: even((s * 5) / 4) };
+    case '3:4':
+      return { width: even(s), height: even((s * 4) / 3) };
+    case 'free':
+      return { width: even((s * 16) / 10), height: even(s) };
   }
 }
 
 export function createDefaultTransform(): ClipTransform {
-  return { x: 0, y: 0, scale: 1, rotation: 0, flipX: false, opacity: 1 };
+  return { x: 0, y: 0, scale: 1, rotation: 0, flipX: false, flipY: false, opacity: 1 };
 }
 
 export function createDefaultColor(): ClipColorAdjust {

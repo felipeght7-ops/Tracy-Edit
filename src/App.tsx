@@ -14,13 +14,28 @@ import {
   X,
 } from 'lucide-react';
 import { ExportModal } from './components/ExportModal';
+import { HomeScreen } from './components/HomeScreen';
 import { InspectorPanel } from './components/InspectorPanel';
 import { LeftLibraryPanel } from './components/LeftLibraryPanel';
+import { PhotoEditor } from './components/PhotoEditor';
 import { PreviewViewport } from './components/PreviewViewport';
 import { SplashScreen } from './components/SplashScreen';
 import { Timeline } from './components/Timeline';
 import { TopBar } from './components/TopBar';
 import { TracyAssistant, type TracyAction } from './components/TracyAssistant';
+import {
+  clearAllSavedProjects,
+  deleteProjectFromStore,
+  duplicateProjectInStore,
+  listSavedProjects,
+  loadProjectFromStore,
+  loadStudioSettings,
+  renameProjectInStore,
+  saveProjectToStore,
+  saveStudioSettings,
+  type SavedProjectMeta,
+  type StudioSettings,
+} from './lib/projectStore';
 import { MultiTrackAudioEngine } from './lib/audioMixer';
 import { autoMixProjectAudio, detectSpeechSegments } from './lib/audioTools';
 import {
@@ -207,6 +222,9 @@ export default function App() {
   const [transcriptionError, setTranscriptionError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [showSplash, setShowSplash] = useState(true);
+  const [appView, setAppView] = useState<'home' | 'editor' | 'photo'>('home');
+  const [savedProjects, setSavedProjects] = useState<SavedProjectMeta[]>(() => listSavedProjects());
+  const [studioSettings, setStudioSettings] = useState<StudioSettings>(() => loadStudioSettings());
   const [mobileSheet, setMobileSheet] = useState<LeftTabId | 'inspector' | null>(null);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -420,11 +438,15 @@ export default function App() {
         if (!(el instanceof HTMLVideoElement)) continue;
         const active = timeSec >= clip.start && timeSec <= clip.start + clip.duration;
         if (active) {
+          const offset = (timeSec - clip.start) * clip.speed;
+          const mappedOffset = clip.reversed
+            ? Math.max(0, clip.duration * clip.speed - offset)
+            : offset;
           const target = Math.max(
             0,
-            Math.min(Math.max(0, (el.duration || 100) - 0.05), clip.sourceStart + (timeSec - clip.start) * clip.speed)
+            Math.min(Math.max(0, (el.duration || 100) - 0.05), clip.sourceStart + mappedOffset)
           );
-          if (playing) {
+          if (playing && !clip.reversed) {
             el.playbackRate = Math.max(0.25, Math.min(4, clip.speed));
             if (Math.abs(el.currentTime - target) > 0.25) {
               try {
@@ -519,43 +541,124 @@ export default function App() {
     }
   }, [isPlaying]);
 
-  // Save project locally
-  const handleSaveProject = useCallback(() => {
-    try {
-      const toSave: EditorProject = { ...projectRef.current, updatedAt: Date.now() };
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(toSave));
-      const now = new Date();
-      setSavedLabel(`Salvo às ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`);
-      showToast('Projeto salvo neste navegador.');
-    } catch {
-      showToast('Não foi possível salvar localmente.');
-    }
+  // Save project locally into multi-project store
+  const persistCurrentProject = useCallback((silent = false) => {
+    const p = projectRef.current;
+    const firstVisual = p.clips.find((c) => (c.kind === 'video' || c.kind === 'image') && c.assetId);
+    const thumb = firstVisual?.assetId ? assetsRef.current[firstVisual.assetId]?.thumbnail : undefined;
+    saveProjectToStore(p, thumb);
+    setSavedProjects(listSavedProjects());
+    const now = new Date();
+    setSavedLabel(`Salvo às ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`);
+    if (!silent) showToast('Projeto salvo!');
   }, [showToast]);
 
-  const handleResetProject = useCallback(() => {
-    const empty = createStarterProject();
-    pushHistory(empty);
-    setAssets({});
-    assetsRef.current = {};
-    for (const el of mediaElementsRef.current.values()) {
-      if (el instanceof HTMLVideoElement) {
-        try {
-          el.pause();
-          el.removeAttribute('src');
-          el.load();
-        } catch {
-          // ignore
+  const handleSaveProject = useCallback(() => {
+    persistCurrentProject(false);
+  }, [persistCurrentProject]);
+
+  // Debounced auto-save when project has clips
+  useEffect(() => {
+    if (!studioSettings.autoSave || appView !== 'editor' || project.clips.length === 0) return;
+    const timer = window.setTimeout(() => {
+      persistCurrentProject(true);
+    }, 1200);
+    return () => window.clearTimeout(timer);
+  }, [project, studioSettings.autoSave, appView, persistCurrentProject]);
+
+  const handleCreateFreshProject = useCallback(
+    (ratio?: AspectRatioId, fps?: 24 | 30 | 60, name?: string) => {
+      const base = createStarterProject();
+      const uniqueId = `proj-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+      const fresh: EditorProject = {
+        ...base,
+        id: uniqueId,
+        name: name || 'Novo Projeto',
+        aspectRatio: ratio || studioSettings.defaultAspectRatio,
+        fps: fps || studioSettings.defaultFps,
+        updatedAt: Date.now(),
+      };
+      for (const el of mediaElementsRef.current.values()) {
+        if (el instanceof HTMLVideoElement) {
+          try {
+            el.pause();
+            el.removeAttribute('src');
+            el.load();
+          } catch {
+            // ignore
+          }
         }
+        el.remove();
       }
-      el.remove();
+      mediaElementsRef.current.clear();
+      setAssets({});
+      assetsRef.current = {};
+      setPast([]);
+      setFuture([]);
+      setProject(fresh);
+      projectRef.current = fresh;
+      lastCommittedRef.current = fresh;
+      setSelectedClipId(null);
+      setCurrentTime(0);
+      setIsPlaying(false);
+      setSavedLabel(null);
+    },
+    [studioSettings.defaultAspectRatio, studioSettings.defaultFps]
+  );
+
+  const handleResetProject = useCallback(() => {
+    handleCreateFreshProject(studioSettings.defaultAspectRatio, studioSettings.defaultFps);
+    showToast('Novo projeto em branco criado.');
+  }, [handleCreateFreshProject, studioSettings.defaultAspectRatio, studioSettings.defaultFps, showToast]);
+
+  const handleOpenSavedProject = useCallback(
+    (id: string) => {
+      const loaded = loadProjectFromStore(id);
+      if (!loaded) {
+        showToast('Projeto não encontrado.');
+        return;
+      }
+      setProject(loaded);
+      projectRef.current = loaded;
+      lastCommittedRef.current = loaded;
+      setPast([]);
+      setFuture([]);
+      setSelectedClipId(null);
+      setCurrentTime(0);
+      setIsPlaying(false);
+      setAppView('editor');
+      showToast(`"${loaded.name}" aberto!`);
+    },
+    [showToast]
+  );
+
+  const handleDuplicateSavedProject = useCallback(
+    (id: string) => {
+      const copy = duplicateProjectInStore(id);
+      if (copy) {
+        setSavedProjects(listSavedProjects());
+        showToast(`"${copy.name}" duplicado.`);
+      }
+    },
+    [showToast]
+  );
+
+  const handleRenameSavedProject = useCallback((id: string, name: string) => {
+    renameProjectInStore(id, name);
+    setSavedProjects(listSavedProjects());
+    if (projectRef.current.id === id) {
+      setProject((p) => ({ ...p, name }));
     }
-    mediaElementsRef.current.clear();
-    setSelectedClipId(null);
-    setCurrentTime(0);
-    setIsPlaying(false);
-    localStorage.removeItem(STORAGE_KEY);
-    showToast('Projeto zerado.');
-  }, [pushHistory, showToast]);
+  }, []);
+
+  const handleDeleteSavedProject = useCallback(
+    (id: string) => {
+      deleteProjectFromStore(id);
+      setSavedProjects(listSavedProjects());
+      showToast('Projeto excluído.');
+    },
+    [showToast]
+  );
 
   // Import media files and place them directly on the timeline ready to edit
   const handleImportFiles = useCallback(
@@ -1004,6 +1107,160 @@ export default function App() {
     pushHistory({ ...p, clips: [...p.clips, copy] });
     setSelectedClipId(copy.id);
   }, [selectedClipId, pushHistory]);
+
+  // Capture current frame as a static image clip at the playhead
+  const handleFreezeFrame = useCallback(
+    (clipId: string) => {
+      const p = projectRef.current;
+      const clip = p.clips.find((c) => c.id === clipId && c.kind === 'video' && c.assetId);
+      if (!clip || !clip.assetId) return;
+      const el = mediaElementsRef.current.get(clip.assetId);
+      if (!(el instanceof HTMLVideoElement) || el.videoWidth === 0) {
+        showToast('Posicione a agulha em um quadro carregado para congelar.');
+        return;
+      }
+      const c = document.createElement('canvas');
+      c.width = el.videoWidth;
+      c.height = el.videoHeight;
+      c.getContext('2d')?.drawImage(el, 0, 0, c.width, c.height);
+      const dataUrl = c.toDataURL('image/png');
+      const assetId = uid('freeze');
+      const asset: MediaAsset = {
+        id: assetId,
+        name: `${clip.name} (Quadro)`,
+        kind: 'image',
+        src: dataUrl,
+        duration: 2.5,
+        width: c.width,
+        height: c.height,
+        thumbnail: dataUrl,
+      };
+      assetsRef.current = { ...assetsRef.current, [assetId]: asset };
+      setAssets((prev) => ({ ...prev, [assetId]: asset }));
+      const newClip: TimelineClip = {
+        id: uid('img'),
+        trackId: clip.trackId,
+        assetId,
+        kind: 'image',
+        name: asset.name,
+        start: Math.max(clip.start, Math.min(clip.start + clip.duration, playheadRef.current)),
+        duration: 2.5,
+        sourceStart: 0,
+        sourceDuration: 60,
+        speed: 1,
+        transform: { ...clip.transform },
+        color: { ...clip.color },
+        effect: clip.effect,
+        effectIntensity: clip.effectIntensity,
+        bgRemoval: { ...clip.bgRemoval },
+        audio: createDefaultAudio(),
+        transitionIn: { type: 'none', duration: 0.4 },
+        transitionOut: { type: 'none', duration: 0.4 },
+        kenBurns: false,
+      };
+      pushHistory({ ...p, clips: [...p.clips, newClip] });
+      setSelectedClipId(newClip.id);
+      showToast('Quadro congelado adicionado na timeline!');
+    },
+    [pushHistory, showToast]
+  );
+
+  // Separate audio from a video clip onto an independent audio track
+  const handleDetachAudio = useCallback(
+    (clipId: string) => {
+      const p = projectRef.current;
+      const clip = p.clips.find((c) => c.id === clipId && c.kind === 'video' && c.assetId);
+      if (!clip || !clip.assetId) return;
+      const audioTrack = p.tracks.find((t) => t.type === 'audio');
+      if (!audioTrack) {
+        showToast('Crie uma pista de áudio primeiro.');
+        return;
+      }
+      const detached: TimelineClip = {
+        id: uid('aud'),
+        trackId: audioTrack.id,
+        assetId: clip.assetId,
+        kind: 'audio',
+        name: `${clip.name} (Áudio)`,
+        start: clip.start,
+        duration: clip.duration,
+        sourceStart: clip.sourceStart,
+        sourceDuration: clip.sourceDuration,
+        speed: clip.speed,
+        transform: createDefaultTransform(),
+        color: createDefaultColor(),
+        effect: 'none',
+        effectIntensity: 1,
+        bgRemoval: createDefaultBgRemoval(),
+        audio: { ...clip.audio, muted: false },
+        transitionIn: { type: 'none', duration: 0 },
+        transitionOut: { type: 'none', duration: 0 },
+      };
+      const nextClips = p.clips.map((c) =>
+        c.id === clip.id ? { ...c, audio: { ...c.audio, muted: true } } : c
+      );
+      pushHistory({ ...p, clips: [...nextClips, detached] });
+      setSelectedClipId(detached.id);
+      showToast('Áudio separado na pista de áudio!');
+    },
+    [pushHistory, showToast]
+  );
+
+  // Merge a clip with the next adjacent clip on the same track (same asset)
+  const handleMergeWithNext = useCallback(
+    (clipId: string) => {
+      const p = projectRef.current;
+      const cur = p.clips.find((c) => c.id === clipId);
+      if (!cur) return;
+      const candidates = p.clips
+        .filter((c) => c.trackId === cur.trackId && c.id !== cur.id && c.start >= cur.start + cur.duration - 0.5)
+        .sort((a, b) => a.start - b.start);
+      const next = candidates[0];
+      if (!next || next.assetId !== cur.assetId) {
+        showToast('Posicione dois clipes do mesmo vídeo lado a lado para mesclar.');
+        return;
+      }
+      const mergedDur = Math.max(cur.duration, next.start + next.duration - cur.start);
+      const nextClips = p.clips
+        .filter((c) => c.id !== next.id)
+        .map((c) =>
+          c.id === cur.id
+            ? { ...c, duration: mergedDur, transitionOut: next.transitionOut }
+            : c
+        );
+      pushHistory({ ...p, clips: nextClips });
+      setSelectedClipId(cur.id);
+      showToast('Clipes mesclados!');
+    },
+    [pushHistory, showToast]
+  );
+
+  // Move clip to Overlay track scaled neatly as Picture-in-Picture (PiP)
+  const handleMakePip = useCallback(
+    (clipId: string) => {
+      const p = projectRef.current;
+      const overlayTrack = p.tracks.find((t) => t.type === 'overlay');
+      if (!overlayTrack) {
+        showToast('Adicione uma pista de sobreposição primeiro.');
+        return;
+      }
+      pushHistory({
+        ...p,
+        clips: p.clips.map((c) =>
+          c.id === clipId
+            ? {
+                ...c,
+                trackId: overlayTrack.id,
+                transform: { ...c.transform, scale: 0.42, x: 0.42, y: 0.42 },
+                mask: c.mask && c.mask !== 'none' ? c.mask : 'rounded',
+              }
+            : c
+        ),
+      });
+      showToast('Clipe convertido em Picture-in-Picture!');
+    },
+    [pushHistory, showToast]
+  );
 
   const handleAddTrack = useCallback(
     (type: TrackType) => {
@@ -1648,12 +1905,15 @@ export default function App() {
             }
             break;
           }
+      // Also update aspect ratio check for Tracy commands
           case 'set_aspect_ratio': {
             if (
               act.aspectRatio === '16:9' ||
               act.aspectRatio === '9:16' ||
               act.aspectRatio === '1:1' ||
-              act.aspectRatio === '4:5'
+              act.aspectRatio === '4:5' ||
+              act.aspectRatio === '3:4' ||
+              act.aspectRatio === 'free'
             ) {
               workingProject = { ...workingProject, aspectRatio: act.aspectRatio };
               dirty = true;
@@ -1852,23 +2112,85 @@ export default function App() {
     showSplash,
   ]);
 
+  const sharedFileInput = (
+    <input
+      ref={fileInputRef}
+      type="file"
+      multiple
+      accept="video/*,audio/*,image/*,.mp4,.mov,.m4v,.webm,.mkv,.mp3,.wav,.m4a"
+      className="sr-only"
+      onChange={(e) => {
+        if (e.target.files && e.target.files.length > 0) {
+          const picked = Array.from(e.target.files);
+          e.target.value = '';
+          setAppView('editor');
+          void handleImportFiles(picked);
+        }
+      }}
+    />
+  );
+
+  if (appView === 'home') {
+    return (
+      <>
+        {sharedFileInput}
+        <HomeScreen
+          savedProjects={savedProjects}
+          settings={studioSettings}
+          onUpdateSettings={(next) => {
+            setStudioSettings(next);
+            saveStudioSettings(next);
+          }}
+          onClearAllProjects={() => {
+            clearAllSavedProjects();
+            setSavedProjects([]);
+            showToast('Projetos salvos removidos.');
+          }}
+          onNewVideoFromGallery={(ratio, fps) => {
+            handleCreateFreshProject(ratio, fps);
+            fileInputRef.current?.click();
+          }}
+          onNewBlankVideo={(ratio, fps, name) => {
+            handleCreateFreshProject(ratio, fps, name);
+            setAppView('editor');
+          }}
+          onOpenPhotoEditor={() => setAppView('photo')}
+          onOpenSavedProject={handleOpenSavedProject}
+          onDuplicateProject={handleDuplicateSavedProject}
+          onRenameProject={handleRenameSavedProject}
+          onDeleteProject={handleDeleteSavedProject}
+          onResumeCurrent={() => setAppView('editor')}
+          hasActiveSession={project.clips.length > 0}
+        />
+        {toast && (
+          <div className="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-3.5 py-2 rounded-md bg-[#1D2430] border border-[#EC4899]/50 text-[12px] font-medium text-white shadow-xl pointer-events-none whitespace-nowrap">
+            {toast}
+          </div>
+        )}
+        {showSplash && <SplashScreen onFinish={() => setShowSplash(false)} />}
+      </>
+    );
+  }
+
+  if (appView === 'photo') {
+    return (
+      <>
+        {sharedFileInput}
+        <PhotoEditor
+          onBack={() => setAppView('home')}
+          onSendToVideoEditor={(file) => {
+            setAppView('editor');
+            void handleImportFiles([file]);
+          }}
+        />
+      </>
+    );
+  }
+
   return (
     <div className="h-screen w-screen flex flex-col bg-[#0E1014] text-[#F1F5F9] overflow-hidden">
       {/* Single always-mounted file input shared across desktop and mobile */}
-      <input
-        ref={fileInputRef}
-        type="file"
-        multiple
-        accept="video/*,audio/*,image/*,.mp4,.mov,.m4v,.webm,.mkv,.mp3,.wav,.m4a"
-        className="sr-only"
-        onChange={(e) => {
-          if (e.target.files && e.target.files.length > 0) {
-            const picked = Array.from(e.target.files);
-            e.target.value = '';
-            void handleImportFiles(picked);
-          }
-        }}
-      />
+      {sharedFileInput}
 
       {/* Hidden DOM host so iOS Safari & Chrome Mobile actively decode pooled <video> frames */}
       <div
@@ -1896,6 +2218,13 @@ export default function App() {
         }}
         savedLabel={savedLabel}
         onOpenImport={() => fileInputRef.current?.click()}
+        onGoHome={() => {
+          setIsPlaying(false);
+          if (projectRef.current.clips.length > 0) {
+            persistCurrentProject(true);
+          }
+          setAppView('home');
+        }}
       />
 
       {/* Main Studio Workspace */}
@@ -2006,6 +2335,10 @@ export default function App() {
             onUpdateClip={updateClipLive}
             onDeleteClip={handleDeleteClip}
             onOpenBackgroundTab={() => handleSelectTabSmart('background', false)}
+            onFreezeFrame={handleFreezeFrame}
+            onDetachAudio={handleDetachAudio}
+            onMergeWithNext={handleMergeWithNext}
+            onMakePip={handleMakePip}
           />
         </div>
       </main>
@@ -2095,6 +2428,10 @@ export default function App() {
                 onUpdateClip={updateClipLive}
                 onDeleteClip={handleDeleteClip}
                 onOpenBackgroundTab={() => handleSelectTabSmart('background', true)}
+                onFreezeFrame={handleFreezeFrame}
+                onDetachAudio={handleDetachAudio}
+                onMergeWithNext={handleMergeWithNext}
+                onMakePip={handleMakePip}
               />
             ) : (
               <LeftLibraryPanel
@@ -2231,15 +2568,17 @@ export default function App() {
 
         <button
           onClick={() => {
-            const order: AspectRatioId[] = ['16:9', '9:16', '1:1', '4:5'];
+            const order: AspectRatioId[] = ['9:16', '16:9', '1:1', '4:5', '3:4', 'free'];
             const next = order[(order.indexOf(project.aspectRatio) + 1) % order.length];
             pushHistory({ ...projectRef.current, aspectRatio: next });
-            showToast(`Formato: ${next}`);
+            showToast(`Formato: ${next === 'free' ? 'Livre' : next}`);
           }}
           className="min-w-[54px] h-11 rounded-lg flex flex-col items-center justify-center gap-0.5 shrink-0 px-1.5 text-[#94A3B8] hover:text-white active:bg-[#1B202C] cursor-pointer"
         >
           <RectangleHorizontal className="w-4 h-4" />
-          <span className="text-[10px] font-medium leading-none">{project.aspectRatio}</span>
+          <span className="text-[10px] font-medium leading-none">
+            {project.aspectRatio === 'free' ? 'Livre' : project.aspectRatio}
+          </span>
         </button>
 
         <button

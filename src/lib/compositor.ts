@@ -34,7 +34,9 @@ uniform vec2 u_offset;
 uniform float u_scale;
 uniform float u_rotation;
 uniform float u_flipX;
+uniform float u_flipY;
 uniform float u_opacity;
+uniform int u_maskShape; // 0 none, 1 circle, 2 rounded, 3 diamond, 4 heart
 
 // Background removal
 uniform float u_bgEnabled;
@@ -231,6 +233,7 @@ void main() {
   centered = vec2(aspectPt.x / canvasAspect, aspectPt.y);
 
   if (u_flipX > 0.5) centered.x = -centered.x;
+  if (u_flipY > 0.5) centered.y = -centered.y;
 
   // Cover-fit texture mapping
   vec2 texUv = centered;
@@ -316,7 +319,28 @@ void main() {
   // Mix transition fade tint
   col = mix(col, transTint, transTintAmt);
 
-  float finalAlpha = clamp(alpha * u_opacity * transAlpha, 0.0, 1.0);
+  // GPU geometric mask shapes (great for Picture-in-Picture & overlays)
+  float shapeMask = 1.0;
+  if (u_maskShape != 0) {
+    vec2 m = (texUv - 0.5) * 2.0;
+    if (u_maskShape == 1) { // circle
+      shapeMask = 1.0 - smoothstep(0.92, 0.96, length(m));
+    } else if (u_maskShape == 2) { // rounded box
+      vec2 q = abs(m) - vec2(0.76);
+      float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - 0.18;
+      shapeMask = 1.0 - smoothstep(-0.02, 0.03, d);
+    } else if (u_maskShape == 3) { // diamond
+      float d = abs(m.x) + abs(m.y);
+      shapeMask = 1.0 - smoothstep(0.93, 0.97, d);
+    } else if (u_maskShape == 4) { // heart
+      vec2 p = vec2(m.x, -m.y * 1.1 + 0.18);
+      float hx = abs(p.x);
+      float d = pow(hx * hx + p.y * p.y - 0.62, 3.0) - hx * hx * pow(p.y, 3.0) * 1.8;
+      shapeMask = 1.0 - smoothstep(-0.04, 0.04, d);
+    }
+  }
+
+  float finalAlpha = clamp(alpha * u_opacity * transAlpha * shapeMask, 0.0, 1.0);
   outColor = vec4(col, finalAlpha);
 }
 `;
@@ -444,7 +468,7 @@ export class WebGLVideoCompositor {
 
       const uniformNames = [
         'u_tex', 'u_mask', 'u_resolution', 'u_texSize', 'u_time',
-        'u_offset', 'u_scale', 'u_rotation', 'u_flipX', 'u_opacity',
+        'u_offset', 'u_scale', 'u_rotation', 'u_flipX', 'u_flipY', 'u_opacity', 'u_maskShape',
         'u_bgEnabled', 'u_bgMode', 'u_hasMask', 'u_keyColor', 'u_similarity', 'u_smoothness', 'u_spill',
         'u_fillOnly', 'u_fillColor',
         'u_exposure', 'u_contrast', 'u_saturation', 'u_temperature', 'u_vignette', 'u_blur', 'u_sharpness',
@@ -600,6 +624,8 @@ export class WebGLVideoCompositor {
         gl.uniform1f(this.uniforms.get('u_scale')!, 1);
         gl.uniform1f(this.uniforms.get('u_rotation')!, 0);
         gl.uniform1f(this.uniforms.get('u_flipX')!, 0);
+        gl.uniform1f(this.uniforms.get('u_flipY')!, 0);
+        gl.uniform1i(this.uniforms.get('u_maskShape')!, 0);
         gl.uniform1f(this.uniforms.get('u_opacity')!, 1);
         gl.uniform1f(this.uniforms.get('u_bgEnabled')!, 0);
         gl.uniform1i(this.uniforms.get('u_hasMask')!, 0);
@@ -701,6 +727,9 @@ export class WebGLVideoCompositor {
     );
     gl.uniform1f(this.uniforms.get('u_rotation')!, (clip.transform.rotation * Math.PI) / 180);
     gl.uniform1f(this.uniforms.get('u_flipX')!, clip.transform.flipX ? 1 : 0);
+    gl.uniform1f(this.uniforms.get('u_flipY')!, clip.transform.flipY ? 1 : 0);
+    const maskMap = { none: 0, circle: 1, rounded: 2, diamond: 3, heart: 4 };
+    gl.uniform1i(this.uniforms.get('u_maskShape')!, maskMap[clip.mask || 'none'] ?? 0);
     gl.uniform1f(this.uniforms.get('u_opacity')!, clip.transform.opacity);
 
     const bgOn =

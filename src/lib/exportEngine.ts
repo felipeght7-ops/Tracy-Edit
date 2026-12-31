@@ -37,6 +37,7 @@ export interface ExportOptions {
 
 function getBitrate(resolution: ExportResolutionId, quality: ExportQualityId, fps: number): number {
   const base: Record<ExportResolutionId, number> = {
+    '480p': 2_500_000,
     '720p': 6_000_000,
     '1080p': 12_000_000,
     '2k': 24_000_000,
@@ -346,7 +347,10 @@ export async function exportProjectVideo(opts: ExportOptions): Promise<{ blob: B
           if (clip.kind === 'video' && clip.assetId && timeSec >= clip.start && timeSec <= clip.start + clip.duration) {
             const el = mediaElements.get(clip.assetId);
             if (el instanceof HTMLVideoElement) {
-              const target = clip.sourceStart + (timeSec - clip.start) * clip.speed;
+              const offset = (timeSec - clip.start) * clip.speed;
+              const target = clip.reversed
+                ? clip.sourceStart + Math.max(0, clip.duration * clip.speed - offset)
+                : clip.sourceStart + offset;
               await seekVideoElement(el, target);
             }
           }
@@ -503,7 +507,10 @@ export async function exportProjectVideo(opts: ExportOptions): Promise<{ blob: B
       if (clip.kind === 'video' && clip.assetId && t >= clip.start && t <= clip.start + clip.duration) {
         const el = mediaElements.get(clip.assetId);
         if (el instanceof HTMLVideoElement) {
-          el.currentTime = clip.sourceStart + (t - clip.start) * clip.speed;
+          const offset = (t - clip.start) * clip.speed;
+          el.currentTime = clip.reversed
+            ? clip.sourceStart + Math.max(0, clip.duration * clip.speed - offset)
+            : clip.sourceStart + offset;
         }
       }
     }

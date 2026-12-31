@@ -67,7 +67,11 @@ export function PreviewViewport({
         ? 'aspect-square h-full max-h-full w-auto'
         : aspectRatio === '4:5'
           ? 'aspect-[4/5] h-full max-h-full w-auto'
-          : 'aspect-video w-full max-w-full max-h-full';
+          : aspectRatio === '3:4'
+            ? 'aspect-[3/4] h-full max-h-full w-auto'
+            : aspectRatio === 'free'
+              ? 'aspect-[16/10] w-full max-w-full max-h-full'
+              : 'aspect-video w-full max-w-full max-h-full';
 
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (!selectedClip || selectedClip.kind === 'audio') return;

@@ -3,6 +3,7 @@ import {
   ChevronDown,
   Download,
   FolderOpen,
+  Home,
   Redo2,
   RotateCcw,
   Save,
@@ -25,9 +26,10 @@ interface TopBarProps {
   onOpenExport: () => void;
   savedLabel: string | null;
   onOpenImport: () => void;
+  onGoHome?: () => void;
 }
 
-const ASPECT_OPTIONS: AspectRatioId[] = ['16:9', '9:16', '1:1', '4:5'];
+const ASPECT_OPTIONS: AspectRatioId[] = ['9:16', '16:9', '1:1', '4:5', '3:4', 'free'];
 
 export function TopBar({
   projectName,
@@ -43,6 +45,7 @@ export function TopBar({
   onOpenExport,
   savedLabel,
   onOpenImport,
+  onGoHome,
 }: TopBarProps) {
   const [ratioMenuOpen, setRatioMenuOpen] = useState(false);
   const ratioRef = useRef<HTMLDivElement | null>(null);
@@ -61,14 +64,23 @@ export function TopBar({
   return (
     <header className="h-12 shrink-0 bg-[#15181F] border-b border-[#252A36] px-2.5 sm:px-4 flex items-center justify-between gap-1.5 sm:gap-5 z-30">
       {/* Zone 1: Round Brand Logo + Wordmark + Editable Project Name */}
-      <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+      <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0">
+        {onGoHome && (
+          <button
+            onClick={onGoHome}
+            title="Voltar ao início e projetos salvos"
+            className="p-1.5 rounded-md text-[#94A3B8] hover:text-white hover:bg-[#232836] transition-colors cursor-pointer shrink-0"
+          >
+            <Home className="w-4 h-4" />
+          </button>
+        )}
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           <img
             src="/assets/aistudio/image_117abb79.png"
             alt="Tracy Edit"
             className="w-7 h-7 sm:w-8 sm:h-8 rounded-full object-cover border border-[#F5B942]/60 bg-black shrink-0"
           />
-          <span className="font-[var(--font-display)] font-bold text-[13px] sm:text-[15px] tracking-tight text-white whitespace-nowrap hidden min-[410px]:inline">
+          <span className="font-[var(--font-display)] font-bold text-[13px] sm:text-[15px] tracking-tight text-white whitespace-nowrap hidden min-[440px]:inline">
             Tracy <span className="text-[#F5B942]">Edit</span>
           </span>
         </div>
@@ -104,7 +116,7 @@ export function TopBar({
                   : 'text-[#94A3B8] hover:text-white'
               }`}
             >
-              {ar}
+              {ar === 'free' ? 'Livre' : ar}
             </button>
           ))}
         </div>
@@ -117,7 +129,7 @@ export function TopBar({
             aria-label={`Formato do vídeo: ${aspectRatio}`}
             className="flex items-center gap-1 px-2 py-1 rounded-md bg-[#0E1014] border border-[#2C3344] hover:border-[#EC4899]/70 text-[11px] font-semibold text-[#EC4899] tabular-nums cursor-pointer whitespace-nowrap"
           >
-            <span>{aspectRatio}</span>
+            <span>{aspectRatio === 'free' ? 'Livre' : aspectRatio}</span>
             <ChevronDown className="w-3 h-3 text-[#94A3B8]" />
           </button>
 
@@ -136,9 +148,19 @@ export function TopBar({
                       : 'text-[#E2E8F0] hover:bg-[#252C3B]'
                   }`}
                 >
-                  <span>{ar}</span>
+                  <span>{ar === 'free' ? 'Livre' : ar}</span>
                   <span className="text-[10px] text-[#8B95A8]">
-                    {ar === '16:9' ? 'YouTube' : ar === '9:16' ? 'Reels' : ar === '1:1' ? 'Post' : 'Feed'}
+                    {ar === '16:9'
+                      ? 'YouTube'
+                      : ar === '9:16'
+                        ? 'Reels'
+                        : ar === '1:1'
+                          ? 'Post'
+                          : ar === '4:5'
+                            ? 'Feed'
+                            : ar === '3:4'
+                              ? 'Vertical'
+                              : 'Flex'}
                   </span>
                 </button>
               ))}

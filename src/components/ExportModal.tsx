@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { CheckCircle2, Download, FileText, Loader2, X } from 'lucide-react';
+import { CheckCircle2, Download, FileText, Loader2, Share2, X } from 'lucide-react';
 import { exportProjectVideo } from '../lib/exportEngine';
 import {
   getExportDimensions,
@@ -27,10 +27,11 @@ interface ExportModalProps {
 }
 
 const RES_OPTIONS: Array<{ id: ExportResolutionId; label: string; detail: string }> = [
-  { id: '720p', label: '720p HD', detail: 'Leve para prévia' },
+  { id: '480p', label: '480p SD', detail: 'Super leve (WhatsApp)' },
+  { id: '720p', label: '720p HD', detail: 'Rápido para prévia' },
   { id: '1080p', label: '1080p Full HD', detail: 'Padrão YouTube / Reels' },
-  { id: '2k', label: '2K QHD', detail: 'Download alta nitidez' },
-  { id: '4k', label: '4K Ultra HD', detail: 'Qualidade máxima cinema' },
+  { id: '2k', label: '2K QHD', detail: 'Alta nitidez' },
+  { id: '4k', label: '4K Ultra HD', detail: 'Qualidade máxima' },
 ];
 
 export function ExportModal({
@@ -64,6 +65,7 @@ export function ExportModal({
     engine: '',
   });
   const [resultUrl, setResultUrl] = useState<string | null>(null);
+  const [resultBlob, setResultBlob] = useState<Blob | null>(null);
   const [resultExt, setResultExt] = useState<string>('mp4');
   const [resultSizeMb, setResultSizeMb] = useState<number>(0);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -86,7 +88,7 @@ export function ExportModal({
 
   const dims = getExportDimensions(aspectRatio, resolution);
   const bitrateMbps =
-    (resolution === '4k' ? 45 : resolution === '2k' ? 24 : resolution === '1080p' ? 12 : 6) *
+    (resolution === '4k' ? 45 : resolution === '2k' ? 24 : resolution === '1080p' ? 12 : resolution === '720p' ? 6 : 2.5) *
     (quality === 'studio' ? 1.45 : quality === 'high' ? 1 : 0.72) *
     (fps === 60 ? 1.35 : 1);
   const estMb = Math.max(0.5, (bitrateMbps * Math.max(1, totalDuration)) / 8);
@@ -119,6 +121,7 @@ export function ExportModal({
 
       const url = URL.createObjectURL(res.blob);
       setResultUrl(url);
+      setResultBlob(res.blob);
       setResultExt(res.extension);
       setResultSizeMb(res.blob.size / (1024 * 1024));
 
@@ -290,17 +293,43 @@ export function ExportModal({
                   {dims.width}×{dims.height} · {resultExt.toUpperCase()} · {resultSizeMb.toFixed(1)} MB
                 </p>
               </div>
-              <div className="flex items-center justify-center gap-2 pt-2">
+              <div className="flex flex-wrap items-center justify-center gap-2 pt-2">
+                <button
+                  onClick={async () => {
+                    if (!resultBlob) return;
+                    const outName = `${filename.trim() || 'tracy-edit'}-${resolution}.${resultExt}`;
+                    const file = new File([resultBlob], outName, { type: resultBlob.type || 'video/mp4' });
+                    if (navigator.share && navigator.canShare?.({ files: [file] })) {
+                      try {
+                        await navigator.share({ files: [file], title: projectName });
+                        return;
+                      } catch {
+                        // user canceled
+                      }
+                    }
+                    const a = document.createElement('a');
+                    a.href = resultUrl;
+                    a.download = outName;
+                    a.click();
+                  }}
+                  className="px-4 py-2 rounded-md bg-[#EC4899] hover:bg-[#F472B6] text-white font-semibold text-[12.5px] inline-flex items-center gap-2 cursor-pointer"
+                >
+                  <Share2 className="w-4 h-4" />
+                  Compartilhar
+                </button>
                 <a
                   href={resultUrl}
                   download={`${filename.trim() || 'tracy-edit'}-${resolution}.${resultExt}`}
                   className="px-4 py-2 rounded-md bg-[#DB2777] hover:bg-[#EC4899] text-white font-semibold text-[12.5px] inline-flex items-center gap-2"
                 >
                   <Download className="w-4 h-4" />
-                  Baixar novamente
+                  Baixar
                 </a>
                 <button
-                  onClick={() => setResultUrl(null)}
+                  onClick={() => {
+                    setResultUrl(null);
+                    setResultBlob(null);
+                  }}
                   className="px-3.5 py-2 rounded-md border border-[#252A36] hover:border-[#475569] text-[12.5px] text-[#CBD5E1] cursor-pointer"
                 >
                   Nova exportação

@@ -1,0 +1,6 @@
+{
+  "name": "CorteLivre",
+  "description": "Editor de vídeo multipista no navegador com WebGL2, remoção de fundo, efeitos visuais, transições, legendas automáticas e exportação até 4K.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
